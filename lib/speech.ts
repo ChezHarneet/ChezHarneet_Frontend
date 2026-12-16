@@ -10,7 +10,7 @@ export function textForSpeech(text: string) {
     .replace(/\s*\(F\)\s*\/\s*[^()/]*\(M\)/g, "")
     .replace(/\s*\([FM]\)/g, "")
     // "végétarien(ne)" → "végétarien"
-    .replace(/(\p{L})\((?:e|ne|le|s|es|trice|euse)\)/gu, "$1")
+    .replace(/(\p{L})\((?:e|ne|le|s|se|es|trice|euse)\)/gu, "$1")
     .replace(/[-–—_=]{3,}/g, " ")
     .replace(/\s*[→•*]\s*/g, ", ")
     .replace(/\s+/g, " ")
