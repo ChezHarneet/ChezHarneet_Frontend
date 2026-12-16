@@ -1,7 +1,9 @@
 "use client";
 
 import { apiFetch, refreshAccessToken, revokeRefreshSession } from "../lib/api";
+import { speakFrench } from "../lib/speech";
 import BrandLogo from "./brand-logo";
+import ListenButton from "./listen-button";
 import {
   TaskOneAnswers,
   TaskOneExamTips,
@@ -513,21 +515,6 @@ function taskTwoDisplayCategory(
 function formatDuration(minutes: number | null) {
   if (!minutes) return "Practice at your pace";
   return `${minutes} min`;
-}
-function speakFrench(text: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const frenchVoices = window.speechSynthesis
-    .getVoices()
-    .filter((voice) => voice.lang.toLocaleLowerCase().startsWith("fr"));
-  const voice =
-    frenchVoices.find((candidate) => candidate.lang.toLocaleLowerCase() === "fr-ca") ??
-    frenchVoices.find((candidate) => candidate.lang.toLocaleLowerCase() === "fr-fr") ??
-    frenchVoices[0];
-  utterance.lang = voice?.lang ?? "fr-CA";
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
 }
 function countQuestionPrompts(text: string | null) {
   return text?.match(/(?:^|\n)\s*\d{1,2}[.)]/g)?.length ?? 0;
@@ -4696,7 +4683,6 @@ export default function WorkspaceApp() {
                               <TaskOneAnswers
                                 content={taskOneContent}
                                 language={language}
-                                onSpeak={speakFrench}
                               />
                             </div>
                           )}
@@ -4744,6 +4730,11 @@ export default function WorkspaceApp() {
                                   <MessageCircle size={14} /> SAMPLE OPENING
                                 </span>
                                 <p>{scenarioExercise.opening}</p>
+                                <ListenButton
+                                  text={scenarioExercise.opening}
+                                  subject={scenarioExercise.opening}
+                                  language={language}
+                                />
                               </div>
                             )}
                             {scenarioExercise.groups.length ? (
@@ -4767,6 +4758,12 @@ export default function WorkspaceApp() {
                                             )}
                                           </span>
                                           <p>{item.text}</p>
+                                          <ListenButton
+                                            compact
+                                            text={item.text}
+                                            subject={item.text}
+                                            language={language}
+                                          />
                                         </article>
                                       ))}
                                     </div>
@@ -4785,6 +4782,11 @@ export default function WorkspaceApp() {
                                   <CheckCircle2 size={14} /> SAMPLE CLOSING
                                 </span>
                                 <p>{scenarioExercise.closing}</p>
+                                <ListenButton
+                                  text={scenarioExercise.closing}
+                                  subject={scenarioExercise.closing}
+                                  language={language}
+                                />
                               </div>
                             )}
                             {submitted && (

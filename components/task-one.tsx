@@ -1,4 +1,5 @@
-import { BookOpen, Lightbulb, Volume2 } from "lucide-react";
+import { BookOpen, Lightbulb } from "lucide-react";
+import ListenButton from "./listen-button";
 
 type UiLanguage = "fr" | "en";
 
@@ -126,22 +127,14 @@ export function parseExamTips(text: string | null) {
   return sections;
 }
 
-function spokenText(text: string) {
-  // "(F)" and "(M)" mark the feminine and masculine forms; do not read them out.
-  return text.replace(/\s*\([FM]\)/g, "");
-}
-
 /** These components hold French lesson text, so the UI translator must not edit it. */
 export function TaskOneAnswers({
   content,
   language,
-  onSpeak,
 }: {
   content: TaskOneContent;
   language: UiLanguage;
-  onSpeak: (text: string) => void;
 }) {
-  const listen = language === "fr" ? "Écouter" : "Listen";
   if (content.kind === "answers") {
     return (
       <ol className="task1-answers">
@@ -154,14 +147,11 @@ export function TaskOneAnswers({
               <h4 lang="fr">{item.question}</h4>
               <p lang="fr">{item.answer}</p>
               {item.answer && (
-                <button
-                  type="button"
-                  className="task1-listen"
-                  aria-label={`${listen} : ${item.question}`}
-                  onClick={() => onSpeak(spokenText(item.answer))}
-                >
-                  <Volume2 size={15} aria-hidden="true" /> {listen}
-                </button>
+                <ListenButton
+                  text={item.answer}
+                  subject={item.question}
+                  language={language}
+                />
               )}
             </div>
           </li>
@@ -181,6 +171,14 @@ export function TaskOneAnswers({
                 {paragraph}
               </p>
             ))}
+            <ListenButton
+              // "Autres domaines" lists alternatives; it is not part of the speech.
+              text={section.paragraphs
+                .filter((paragraph) => !/^Autres domaines/i.test(paragraph))
+                .join(" ")}
+              subject={section.heading || "Je me présente"}
+              language={language}
+            />
           </section>
         ))}
       </div>
