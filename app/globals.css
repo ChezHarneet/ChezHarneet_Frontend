@@ -401,4 +401,25 @@
 .practice-main{min-width:0}
 .listen-button.is-playing{border-color:#4b5fd0;background:#4b5fd0;color:#fff}
 .listen-button.is-compact{justify-content:center;flex:0 0 36px;width:36px;margin:-4px -4px 0 auto;padding:0}
+.oral-task3-answer-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.oral-task3-answer-heading .listen-button{margin-top:0}
+.oral-task3-content-block>.listen-button{justify-self:start;margin-top:2px}
 .scenario-question-card>p{flex:1;min-width:0}
+
+.oral-task3-list-toolbar{grid-template-columns:minmax(220px,1fr) minmax(130px,160px) auto}
+.oral-task3-list-toolbar.is-themes{grid-template-columns:minmax(0,1fr) auto}
+.oral-task3-theme-heading{display:grid;justify-items:start;gap:10px}
+.oral-task3-theme-heading h2{margin:0;color:#202c48;font:750 22px/1.35 Manrope,sans-serif}
+.oral-task3-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.oral-task3-theme-card{display:grid;grid-template-columns:44px minmax(0,1fr) 18px;align-items:center;gap:14px;min-height:84px;padding:18px;text-align:left;border:1px solid #e9ebf2;border-radius:13px;background:#fff;color:#1f2c49;box-shadow:0 3px 12px #2532500a;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.oral-task3-theme-card:hover{transform:translateY(-2px);border-color:#cdd4ff;box-shadow:0 8px 20px #3346a312}
+.oral-task3-theme-card:focus-visible{outline:3px solid #9aa8f4;outline-offset:2px}
+.oral-task3-theme-card>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.oral-task3-theme-card b{font:700 15px/1.4 Manrope,sans-serif;color:#202d49}
+.oral-task3-theme-card small{color:#65718a;font-size:12px;font-weight:600}
+.oral-task3-theme-card>svg{color:#8b95aa}
+@media(max-width:760px){.oral-task3-list-toolbar{grid-template-columns:1fr auto}.oral-task3-theme-grid{grid-template-columns:1fr;gap:10px}.oral-task3-theme-card{min-height:72px;padding:14px}}
+@media(max-width:420px){.oral-task3-list-toolbar,.oral-task3-list-toolbar.is-themes{grid-template-columns:1fr}}
+.oral-task3-content-point.is-plain{grid-template-columns:minmax(0,1fr)}
+.oral-task3-content-point.is-numbered{grid-template-columns:18px minmax(0,1fr);gap:8px}
+.oral-task3-topic-grid.is-task3 .oral-task3-card-copy>b{-webkit-line-clamp:5}
