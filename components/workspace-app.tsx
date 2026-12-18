@@ -1,7 +1,22 @@
 "use client";
 
 import { apiFetch, refreshAccessToken, revokeRefreshSession } from "../lib/api";
+import { speakFrench } from "../lib/speech";
+import {
+  sortByTaskThreeTheme,
+  taskThreeTheme,
+  taskThreeThemes,
+  type TaskThreeThemeSlug,
+} from "../lib/task-three-themes";
 import BrandLogo from "./brand-logo";
+import ListenButton from "./listen-button";
+import {
+  TaskOneAnswers,
+  TaskOneExamTips,
+  parseSeparatedGrammar,
+  parseSeparatedVocabulary,
+  parseTaskOneContent,
+} from "./task-one";
 import {
   Children,
   cloneElement,
@@ -22,7 +37,6 @@ import {
   BookOpen,
   Bookmark,
   BriefcaseBusiness,
-  CarFront,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -38,6 +52,7 @@ import {
   Headphones,
   Home,
   Heart,
+  Laptop,
   Leaf,
   LockKeyhole,
   LogOut,
@@ -189,34 +204,16 @@ type SpeakingContent = {
   }>;
 };
 
-function taskThreeCategory(essay: SpeakingContentEssay) {
-  if (essay.category?.trim()) return essay.category.trim();
-  const text =
-    `${essay.title} ${essay.prompt ?? ""} ${essay.content ?? ""}`.toLocaleLowerCase(
-      "fr",
-    );
-  if (
-    /environnement|plan[eè]te|climat|pollution|d[eé]chet|durable|agriculture biologique|saison|localement/.test(
-      text,
-    )
-  )
-    return "Environnement";
-  if (/voiture|transport|voyage|espace|tourisme|ville|gratuit/.test(text))
-    return "Transport et société";
-  if (/science|espace|num[eé]rique|technolog/.test(text)) return "Sciences";
-  if (/citoyen|ong|jeunes|soci[eé]t[eé]|parc zoologique|action/.test(text))
-    return "Société";
-  return "Autres";
-}
-
-function taskThreeCategoryIcon(category: string) {
-  const text = category.toLocaleLowerCase("fr");
-  if (/environnement/.test(text)) return Leaf;
-  if (/transport/.test(text)) return CarFront;
-  if (/science/.test(text)) return Sparkles;
-  if (/soci[eé]t[eé]/.test(text)) return UsersRound;
-  return BookOpen;
-}
+const taskThreeThemeIcons: Record<TaskThreeThemeSlug, LucideIcon> = {
+  education: GraduationCap,
+  environnement: Leaf,
+  sante: Heart,
+  travail: BriefcaseBusiness,
+  famille: UsersRound,
+  internet: Laptop,
+  immigration: Plane,
+  autres: BookOpen,
+};
 
 function taskThreeVersionOrder(label: string) {
   const normalized = label.toLocaleLowerCase("fr");
@@ -239,16 +236,20 @@ type TaskThreeContentBlock = {
 
 function isTaskThreeContentHeading(line: string) {
   if (
-    /^(introduction|paragraphe\s+\d+|conclusion|argument\s+[1-3]|expérience personnelle|enquête)$/i.test(
+    /^(introduction|paragraphe\s+\d+|conclusion|argument\s+[1-3]|expérience personnelle|enquête|exemple|matière\s+[1-3]\s+—.*)$/i.test(
       line,
     )
   )
     return true;
-  const letters = line.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "");
+  // "ARGUMENT 3 — LA SANTÉ (contre-argument)" is a heading too.
+  const letters = line
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "");
   return (
     line.length <= 88 &&
     letters.length >= 3 &&
-    letters === letters.toLocaleUpperCase("fr")
+    letters === letters.toLocaleUpperCase("fr") &&
+    !line.includes("→")
   );
 }
 
@@ -362,7 +363,32 @@ function taskThreeVocabularyRows(
   }));
 }
 
-function TaskThreeSectionContent({ content }: { content: string }) {
+/** The answer without its headings ("Introduction", "Argument 1"), for audio. */
+function taskThreeSpokenText(content: string) {
+  return taskThreeContentBlocks(content)
+    .flatMap((block) =>
+      block.entries.map((entry) =>
+        entry.type === "point" && entry.label && !/^\d+\.$/.test(entry.label)
+          ? `${entry.label} : ${entry.content}`
+          : entry.content,
+      ),
+    )
+    .map((text) => (/[.!?…]$/.test(text.trim()) ? text : `${text}.`))
+    .join(" ");
+}
+
+function isTaskThreeAnswerVersion(label: string | undefined) {
+  return Boolean(label) && !/plan|vocab/i.test(label ?? "");
+}
+
+function TaskThreeSectionContent({
+  content,
+  listenLanguage,
+}: {
+  content: string;
+  /** Set to show a Listen button on each part of the answer. */
+  listenLanguage?: UiLanguage;
+}) {
   const blocks = taskThreeContentBlocks(content);
 
   return (
@@ -376,7 +402,10 @@ function TaskThreeSectionContent({ content }: { content: string }) {
           <div className="oral-task3-content-entries">
             {block.entries.map((entry, entryIndex) =>
               entry.type === "point" ? (
-                <div className="oral-task3-content-point" key={entryIndex}>
+                <div
+                  className={`oral-task3-content-point${!entry.label ? " is-plain" : /^\d+\.$/.test(entry.label) ? " is-numbered" : ""}`}
+                  key={entryIndex}
+                >
                   {entry.label && <b>{entry.label}</b>}
                   <span>{entry.content}</span>
                 </div>
@@ -385,6 +414,13 @@ function TaskThreeSectionContent({ content }: { content: string }) {
               ),
             )}
           </div>
+          {listenLanguage && blocks.length > 1 && block.entries.length > 0 && (
+            <ListenButton
+              text={block.entries.map((entry) => entry.content).join(" ")}
+              subject={block.heading ?? "Introduction"}
+              language={listenLanguage}
+            />
+          )}
         </section>
       ))}
     </div>
@@ -446,6 +482,17 @@ function speakingThemeIcon(slug: string) {
   return Home;
 }
 
+function taskOneTopicIcon(slug: string) {
+  if (/je-me-presente/.test(slug)) return UserRound;
+  if (/personnalite/.test(slug)) return Sparkles;
+  if (/canada/.test(slug)) return Leaf;
+  if (/logement/.test(slug)) return Home;
+  if (/routine|transport/.test(slug)) return Clock3;
+  if (/amis|sociale/.test(slug)) return MessageCircle;
+  if (/bien-etre/.test(slug)) return Heart;
+  return speakingThemeIcon(slug);
+}
+
 const taskTwoCategoryLabels = [
   { slug: "daily-life", name: "Daily life" },
   { slug: "studies", name: "Studies" },
@@ -495,21 +542,6 @@ function taskTwoDisplayCategory(
 function formatDuration(minutes: number | null) {
   if (!minutes) return "Practice at your pace";
   return `${minutes} min`;
-}
-function speakFrench(text: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const frenchVoices = window.speechSynthesis
-    .getVoices()
-    .filter((voice) => voice.lang.toLocaleLowerCase().startsWith("fr"));
-  const voice =
-    frenchVoices.find((candidate) => candidate.lang.toLocaleLowerCase() === "fr-ca") ??
-    frenchVoices.find((candidate) => candidate.lang.toLocaleLowerCase() === "fr-fr") ??
-    frenchVoices[0];
-  utterance.lang = voice?.lang ?? "fr-CA";
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
 }
 function countQuestionPrompts(text: string | null) {
   return text?.match(/(?:^|\n)\s*\d{1,2}[.)]/g)?.length ?? 0;
@@ -598,6 +630,26 @@ const frenchUi: Record<string, string> = {
     "Un sujet exemple pour chaque tâche orale",
   "Preview coming soon": "Aperçu bientôt disponible",
   "Grammar for this topic": "Grammaire de ce sujet",
+  "GRAMMAR FOR THIS TASK 1 TOPIC": "GRAMMAIRE POUR CE SUJET DE LA TÂCHE 1",
+  "Questions & answers": "Questions et réponses",
+  "Model presentation": "Présentation modèle",
+  "Exam tips": "Conseils pour l'examen",
+  "Learning sections": "Sections d'apprentissage",
+  "Search Task 1 topics": "Rechercher un sujet de la tâche 1",
+  "Read it aloud, then replace the details with your own.":
+    "Lisez-la à voix haute, puis remplacez les détails par les vôtres.",
+  "Read the question, answer it yourself, then compare with the model answer.":
+    "Lisez la question, répondez-y vous-même, puis comparez avec la réponse modèle.",
+  "Answer directly, give one reason, then add a short personal example.":
+    "Répondez directement, donnez une raison, puis ajoutez un court exemple personnel.",
+  "Keep a clear order, link your ideas, and finish with your future plans.":
+    "Suivez un ordre clair, reliez vos idées et terminez par vos projets d'avenir.",
+  "Introduce yourself clearly": "Présentez-vous clairement",
+  "Follow a logical order": "Suivez un ordre logique",
+  "Link your ideas": "Reliez vos idées",
+  "Answer the question directly": "Répondez directement à la question",
+  "Give one clear reason": "Donnez une raison claire",
+  "Add a personal example": "Ajoutez un exemple personnel",
   "GRAMMAR FOR THIS TASK 2 TOPIC": "GRAMMAIRE POUR CE SUJET DE LA TÂCHE 2",
   "A quick grammar guide for using French in this situation.":
     "Un guide rapide pour utiliser le français dans cette situation.",
@@ -639,6 +691,10 @@ const frenchUi: Record<string, string> = {
     "Des situations variées pour pratiquer l'interaction orale et gagner en aisance.",
   "available topics": "sujets disponibles",
   "Search a topic…": "Rechercher un sujet…",
+  "Back to topics": "Retour aux sujets",
+  "All themes": "Tous les thèmes",
+  "1 topic": "1 sujet",
+  "All CLB": "Tous les niveaux",
   "Search a topic": "Rechercher un sujet",
   All: "Tous",
   "3–4 min": "3 à 4 min",
@@ -1131,6 +1187,8 @@ type TaskTwoGrammarGuideRow = {
   purpose: string;
 };
 function parseTaskTwoGrammarGuide(text: string): TaskTwoGrammarGuideRow[] {
+  const separatedRows = parseSeparatedGrammar(text);
+  if (separatedRows) return separatedRows;
   const header = /(?:^|\n)\s*Structure\s+Example\s+Purpose\s*(?:\r?\n)/i.exec(text);
   if (!header) return [];
   const tableStart = header.index + header[0].length;
@@ -1239,6 +1297,16 @@ function topicVocabularyFromText(topic: LearnerTopic) {
     /About the topic\s*[–-]\s*Vocab(?:ulary)?/i,
     /Grammar Rule|Exam criterion/i,
   );
+  const separatedRows = parseSeparatedVocabulary(section);
+  if (separatedRows) {
+    return separatedRows.map((row, index) => ({
+      id: `${topic.id}-reference-vocab-${index}`,
+      term: row.term,
+      meaning: row.meaning || null,
+      example: null,
+      topic: { id: topic.id, title: topic.title },
+    }));
+  }
   const lines = section
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -1358,7 +1426,7 @@ export default function WorkspaceApp() {
   const [speakingSearchQuery, setSpeakingSearchQuery] = useState("");
   const [selectedSpeakingTheme, setSelectedSpeakingTheme] = useState("ALL");
   const [taskTwoPage, setTaskTwoPage] = useState(1);
-  const [selectedPresentationTopicId, setSelectedPresentationTopicId] =
+  const [taskOneSearch, setTaskOneSearch] =
     useState("");
   const [selectedSpeakingEssayId, setSelectedSpeakingEssayId] = useState("");
   const [selectedSpeakingVersionId, setSelectedSpeakingVersionId] =
@@ -1607,7 +1675,7 @@ export default function WorkspaceApp() {
   const [activeTopic, setActiveTopic] = useState("");
   const [activeTopicId, setActiveTopicId] = useState("");
   const [activeTask, setActiveTask] = useState<CourseTask | null>(null);
-  const [taskTwoPracticeTab, setTaskTwoPracticeTab] = useState<"guide" | "vocabulary" | "grammar">("guide");
+  const [taskTwoPracticeTab, setTaskTwoPracticeTab] = useState<"guide" | "vocabulary" | "grammar" | "tips">("guide");
   const [answer, setAnswer] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const topics = library?.topics ?? [];
@@ -1668,12 +1736,14 @@ export default function WorkspaceApp() {
     (theme) =>
       theme.topics.map((topic) => asLearnerTopic(topic, theme, "TASK1")),
   );
-  const taskThreeEssays = structuredTask("TASK3")?.essays ?? [];
+  const taskThreeSource = structuredTask("TASK3")?.essays ?? [];
+  const freeTaskThreeId = taskThreeSource[0]?.id;
+  const taskThreeEssays = sortByTaskThreeTheme(taskThreeSource);
   const previewSpeakingTopicIds = new Set(
     [
       taskOneTopics[0]?.id,
       taskTwoSpeakingTopics[0]?.id,
-      taskThreeEssays[0]?.id,
+      freeTaskThreeId,
     ].filter((id): id is string => Boolean(id)),
   );
   const selectedSpeakingEssay = taskThreeEssays.find(
@@ -1689,16 +1759,31 @@ export default function WorkspaceApp() {
         selectedSpeakingVersion?.sections ?? [],
       )
     : [];
-  const taskThreeCategories = [
-    ...new Set(taskThreeEssays.map(taskThreeCategory)),
-  ].sort((a, b) => a.localeCompare(b));
+  // Previous and Next stay inside the theme of the open topic.
+  const taskThreeSiblings = selectedSpeakingEssay
+    ? taskThreeEssays.filter(
+        (essay) =>
+          taskThreeTheme(essay) === taskThreeTheme(selectedSpeakingEssay),
+      )
+    : [];
+  const taskThreeThemeCards = taskThreeThemes
+    .map((theme) => ({
+      ...theme,
+      count: taskThreeEssays.filter((essay) => taskThreeTheme(essay) === theme)
+        .length,
+    }))
+    .filter((theme) => theme.count > 0);
+  const openTaskThreeTheme = taskThreeThemes.find(
+    (theme) => theme.slug === taskThreeCategoryFilter,
+  );
+  // Themes come first; searching from there looks in every theme.
+  const showTaskThreeThemes = !openTaskThreeTheme && !taskThreeSearch.trim();
   const filteredTaskThreeEssays = taskThreeEssays.filter((essay) => {
-    const category = taskThreeCategory(essay);
     const queryMatch = `${essay.title} ${essay.prompt ?? ""}`
       .toLocaleLowerCase("fr")
       .includes(taskThreeSearch.trim().toLocaleLowerCase("fr"));
     const categoryMatch =
-      taskThreeCategoryFilter === "ALL" || category === taskThreeCategoryFilter;
+      !openTaskThreeTheme || taskThreeTheme(essay) === openTaskThreeTheme;
     const labels = essay.versions.map((version) =>
       version.versionLabel.toLocaleLowerCase("fr"),
     );
@@ -1710,7 +1795,7 @@ export default function WorkspaceApp() {
         labels.some((label) => label.includes("clb 5")));
     return queryMatch && categoryMatch && clbMatch;
   });
-  const taskThreePageSize = 12;
+  const taskThreePageSize = 24;
   const taskThreePageCount = Math.max(
     1,
     Math.ceil(filteredTaskThreeEssays.length / taskThreePageSize),
@@ -1719,11 +1804,11 @@ export default function WorkspaceApp() {
     (taskThreePage - 1) * taskThreePageSize,
     taskThreePage * taskThreePageSize,
   );
-  const selectedPresentationTopic = !sessionEmail
-    ? taskOneTopics[0]
-    : (taskOneTopics.find(
-        (topic) => topic.id === selectedPresentationTopicId,
-      ) ?? taskOneTopics[0]);
+  const filteredTaskOneTopics = taskOneTopics.filter((topic) =>
+    `${topic.title} ${topic.question ?? ""}`
+      .toLocaleLowerCase("fr")
+      .includes(taskOneSearch.trim().toLocaleLowerCase("fr")),
+  );
   const taskTwoCategorizedTopics = taskTwoThemes.flatMap((theme) =>
     theme.topics.map((sourceTopic) => ({
       topic: asLearnerTopic(sourceTopic, theme, "TASK2"),
@@ -1797,14 +1882,21 @@ export default function WorkspaceApp() {
   const writingTasks = tasks.filter((task) => task.skill === "WRITING");
   const activeTopicRecord =
     topics.find((topic) => topic.id === activeTopicId) ?? null;
+  const isTaskOnePractice = activeTopicRecord?.theme.task?.type === "TASK1";
+  const taskOneContent = isTaskOnePractice
+    ? parseTaskOneContent(activeTopicRecord?.modelAnswer ?? null)
+    : null;
+  const isPresentationPractice = taskOneContent?.kind === "presentation";
+  const hasPracticeTabs =
+    isTaskOnePractice || activeTopicRecord?.theme.task?.type === "TASK2";
   const activeTopicGrammarNotes =
-    activeTopicRecord?.theme.task?.type === "TASK2"
+    hasPracticeTabs && activeTopicRecord
       ? (library?.grammar.filter(
           (note) => note.topic.id === activeTopicRecord.id,
         ) ?? [])
       : [];
   const activeTopicGrammarFallback =
-    activeTopicRecord?.theme.task?.type === "TASK2"
+    hasPracticeTabs && activeTopicRecord
       ? referenceSection(
           activeTopicRecord.extraInformation,
           /Grammar Rule/i,
@@ -3195,7 +3287,7 @@ export default function WorkspaceApp() {
                                 ? taskOneTopics[0]
                                 : index === 1
                                   ? taskTwoSpeakingTopics[0]
-                                  : taskThreeEssays[0];
+                                  : taskThreeSource[0];
                             return (
                               <button
                                 className="guest-preview-task"
@@ -3332,108 +3424,78 @@ export default function WorkspaceApp() {
                   </div>
                   <div id="speaking-task-content">
                     {selectedSpeakingTaskSpec.type === "TASK1" && (
-                      <section className="oral-learning-section">
-                        <div className="oral-scenarios-title">
-                          <div>
-                            <h2>Présentation topics</h2>
-                            <p>
-                              Choose an individual topic and explore its
-                              learning content.
-                            </p>
-                          </div>
-                          <span className="oral-total-count">
-                            {taskOneTopics.length} topics
+                      <section className="oral-task3-experience oral-task1-experience">
+                        <div className="oral-task3-list-toolbar oral-task1-list-toolbar">
+                          <label className="oral-task3-search">
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                              type="search"
+                              value={taskOneSearch}
+                              onChange={(event) =>
+                                setTaskOneSearch(event.target.value)
+                              }
+                              placeholder="Search a topic…"
+                              aria-label="Search Task 1 topics"
+                            />
+                          </label>
+                          <span className="oral-task3-count">
+                            {filteredTaskOneTopics.length} topics
                           </span>
                         </div>
-                        {taskOneTopics.length ? (
-                          <div className="oral-task1-layout">
-                            <div className="oral-task1-list">
-                              {taskOneTopics.map((topic, index) => {
-                                const isLocked = !sessionEmail && index > 0;
-                                return (
-                                  <button
-                                    className={`oral-task1-topic${selectedPresentationTopic?.id === topic.id ? " is-active" : ""}${isLocked ? " guest-locked-topic" : ""}`}
-                                    type="button"
-                                    key={topic.id}
-                                    onClick={() => {
-                                      if (isLocked) openSignIn();
-                                      else
-                                        setSelectedPresentationTopicId(
-                                          topic.id,
-                                        );
-                                    }}
-                                  >
-                                    <span>
-                                      {String(index + 1).padStart(2, "0")}
-                                    </span>
-                                    <b>{topic.title}</b>
-                                    {isLocked ? (
-                                      <LockKeyhole
-                                        size={15}
-                                        aria-label="Locked"
-                                      />
-                                    ) : (
-                                      <ChevronRight size={16} />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            {selectedPresentationTopic && (
-                              <article className="oral-task1-detail">
-                                <h3>{selectedPresentationTopic.title}</h3>
-                                {selectedPresentationTopic.situation && (
-                                  <p>{selectedPresentationTopic.situation}</p>
-                                )}
-                                {selectedPresentationTopic.question && (
-                                  <div>
-                                    <b>Prompt</b>
-                                    <p>{selectedPresentationTopic.question}</p>
-                                  </div>
-                                )}
-                                {selectedPresentationTopic.modelAnswer && (
-                                  <div>
-                                    <b>Model answer</b>
-                                    <p>
-                                      {selectedPresentationTopic.modelAnswer}
-                                    </p>
-                                  </div>
-                                )}
-                                {selectedPresentationTopic.extraInformation && (
-                                  <div>
-                                    <b>Learning notes</b>
-                                    <p>
-                                      {
-                                        selectedPresentationTopic.extraInformation
-                                      }
-                                    </p>
-                                  </div>
-                                )}
-                                {selectedPresentationTopic.conclusion && (
-                                  <div>
-                                    <b>Closing</b>
-                                    <p>
-                                      {selectedPresentationTopic.conclusion}
-                                    </p>
-                                  </div>
-                                )}
+                        {filteredTaskOneTopics.length ? (
+                          <div className="oral-task3-topic-grid">
+                            {filteredTaskOneTopics.map((topic, index) => {
+                              const TopicIcon = taskOneTopicIcon(topic.slug);
+                              const isLocked =
+                                !sessionEmail &&
+                                topic.id !== taskOneTopics[0]?.id;
+                              const isPresentation =
+                                parseTaskOneContent(topic.modelAnswer).kind ===
+                                "presentation";
+                              const questionCount = countQuestionPrompts(
+                                topic.question,
+                              );
+                              return (
                                 <button
-                                  className="primary-btn"
                                   type="button"
-                                  onClick={() =>
-                                    startTopic(selectedPresentationTopic)
-                                  }
+                                  className={`oral-task3-topic-card${isLocked ? " guest-locked-topic" : ""}`}
+                                  key={topic.id}
+                                  onClick={() => startTopic(topic)}
                                 >
-                                  <Play size={14} /> Practise this topic
+                                  <span
+                                    className={`oral-task3-card-icon tone-${index % 4}`}
+                                  >
+                                    <TopicIcon size={22} />
+                                  </span>
+                                  <span className="oral-task3-card-copy">
+                                    <b>{topic.title}</b>
+                                    <span>
+                                      {isPresentation ? (
+                                        <>
+                                          <i>Model presentation</i>
+                                          <i>Exam tips</i>
+                                        </>
+                                      ) : (
+                                        <i>{questionCount} questions</i>
+                                      )}
+                                    </span>
+                                  </span>
+                                  {isLocked ? (
+                                    <LockKeyhole size={16} aria-label="Locked" />
+                                  ) : (
+                                    <ChevronRight size={18} />
+                                  )}
                                 </button>
-                              </article>
-                            )}
+                              );
+                            })}
                           </div>
                         ) : (
                           <div className="notice-box" role="status">
                             {contentLoading
                               ? "Loading Task 1 topics…"
-                              : "No published Task 1 topics are available yet."}
+                              : taskOneTopics.length
+                                ? "No topics match your search."
+                                : "No published Task 1 topics are available yet."}
                           </div>
                         )}
                       </section>
@@ -3570,8 +3632,7 @@ export default function WorkspaceApp() {
                         {taskThreeEssays.length ? (
                           selectedSpeakingEssay &&
                           (sessionEmail ||
-                            selectedSpeakingEssay.id ===
-                              taskThreeEssays[0]?.id) ? (
+                            selectedSpeakingEssay.id === freeTaskThreeId) ? (
                             <>
                               <div className="oral-task3-detail-navigation">
                                 <button
@@ -3582,25 +3643,25 @@ export default function WorkspaceApp() {
                                     setSelectedSpeakingVersionId("");
                                   }}
                                 >
-                                  <ArrowLeft size={15} /> Back to all topics
+                                  <ArrowLeft size={15} /> Back to topics
                                 </button>
                                 <div>
                                   <button
                                     type="button"
                                     aria-label="Previous topic"
                                     disabled={
-                                      taskThreeEssays.findIndex(
+                                      taskThreeSiblings.findIndex(
                                         (essay) =>
                                           essay.id === selectedSpeakingEssay.id,
                                       ) <= 0
                                     }
                                     onClick={() => {
-                                      const index = taskThreeEssays.findIndex(
+                                      const index = taskThreeSiblings.findIndex(
                                         (essay) =>
                                           essay.id === selectedSpeakingEssay.id,
                                       );
                                       const previous =
-                                        taskThreeEssays[index - 1];
+                                        taskThreeSiblings[index - 1];
                                       if (previous) {
                                         setSelectedSpeakingEssayId(previous.id);
                                         setSelectedSpeakingVersionId(
@@ -3621,18 +3682,18 @@ export default function WorkspaceApp() {
                                     type="button"
                                     aria-label="Next topic"
                                     disabled={
-                                      taskThreeEssays.findIndex(
+                                      taskThreeSiblings.findIndex(
                                         (essay) =>
                                           essay.id === selectedSpeakingEssay.id,
                                       ) >=
-                                      taskThreeEssays.length - 1
+                                      taskThreeSiblings.length - 1
                                     }
                                     onClick={() => {
-                                      const index = taskThreeEssays.findIndex(
+                                      const index = taskThreeSiblings.findIndex(
                                         (essay) =>
                                           essay.id === selectedSpeakingEssay.id,
                                       );
-                                      const next = taskThreeEssays[index + 1];
+                                      const next = taskThreeSiblings[index + 1];
                                       if (next) {
                                         setSelectedSpeakingEssayId(next.id);
                                         setSelectedSpeakingVersionId(
@@ -3653,9 +3714,10 @@ export default function WorkspaceApp() {
                               </div>
                               <div className="oral-task3-detail-heading">
                                 {(() => {
-                                  const CategoryIcon = taskThreeCategoryIcon(
-                                    taskThreeCategory(selectedSpeakingEssay),
-                                  );
+                                  const CategoryIcon =
+                                    taskThreeThemeIcons[
+                                      taskThreeTheme(selectedSpeakingEssay).slug
+                                    ];
                                   return (
                                     <span className="oral-task3-detail-icon">
                                       <CategoryIcon size={28} />
@@ -3666,7 +3728,7 @@ export default function WorkspaceApp() {
                                   <h2>{selectedSpeakingEssay.title}</h2>
                                   <div className="oral-task3-meta">
                                     <span>
-                                      {taskThreeCategory(selectedSpeakingEssay)}
+                                      {taskThreeTheme(selectedSpeakingEssay).name}
                                     </span>
                                     {selectedSpeakingEssay.versions.some(
                                       (version) =>
@@ -3820,10 +3882,33 @@ export default function WorkspaceApp() {
                                         </article>
                                       ) : (
                                         <article className="oral-task3-content-card">
-                                          <h3>
-                                            {selectedSpeakingVersion?.versionLabel ??
-                                              "Topic content"}
-                                          </h3>
+                                          <div className="oral-task3-answer-heading">
+                                            <h3>
+                                              {selectedSpeakingVersion?.versionLabel ??
+                                                "Topic content"}
+                                            </h3>
+                                            {selectedSpeakingVersion &&
+                                              isTaskThreeAnswerVersion(
+                                                selectedSpeakingVersion.versionLabel,
+                                              ) && (
+                                                <ListenButton
+                                                  text={selectedSpeakingVersion.sections
+                                                    .map((section) =>
+                                                      taskThreeSpokenText(
+                                                        section.content,
+                                                      ),
+                                                    )
+                                                    .join(" ")}
+                                                  subject={selectedSpeakingEssay.title}
+                                                  language={language}
+                                                  caption={
+                                                    language === "fr"
+                                                      ? "Écouter toute la réponse"
+                                                      : "Listen to the whole answer"
+                                                  }
+                                                />
+                                              )}
+                                          </div>
                                           {selectedSpeakingVersion?.sections.map(
                                             (section) => (
                                               <section
@@ -3841,6 +3926,13 @@ export default function WorkspaceApp() {
                                                   )}
                                                 <TaskThreeSectionContent
                                                   content={section.content}
+                                                  listenLanguage={
+                                                    isTaskThreeAnswerVersion(
+                                                      selectedSpeakingVersion.versionLabel,
+                                                    )
+                                                      ? language
+                                                      : undefined
+                                                  }
                                                 />
                                               </section>
                                             ),
@@ -3944,9 +4036,7 @@ export default function WorkspaceApp() {
                                       <div>
                                         <dt>Topic</dt>
                                         <dd>
-                                          {taskThreeCategory(
-                                            selectedSpeakingEssay,
-                                          )}
+                                          {taskThreeTheme(selectedSpeakingEssay).name}
                                         </dd>
                                       </div>
                                     </dl>
@@ -3969,7 +4059,24 @@ export default function WorkspaceApp() {
                             </>
                           ) : (
                             <>
-                              <div className="oral-task3-list-toolbar">
+                              {openTaskThreeTheme && (
+                                <div className="oral-task3-theme-heading">
+                                  <button
+                                    type="button"
+                                    className="oral-task3-back"
+                                    onClick={() => {
+                                      setTaskThreeCategoryFilter("ALL");
+                                      setTaskThreeSearch("");
+                                      setTaskThreeClb("ALL");
+                                      setTaskThreePage(1);
+                                    }}
+                                  >
+                                    <ArrowLeft size={15} /> All themes
+                                  </button>
+                                  <h2>{openTaskThreeTheme.name}</h2>
+                                </div>
+                              )}
+                              <div className={`oral-task3-list-toolbar${showTaskThreeThemes ? " is-themes" : ""}`}>
                                 <label className="oral-task3-search">
                                   <Search size={16} aria-hidden="true" />
                                   <input
@@ -3983,28 +4090,7 @@ export default function WorkspaceApp() {
                                     aria-label="Search Task 3 topics"
                                   />
                                 </label>
-                                <label className="oral-task3-select">
-                                  <span className="sr-only">
-                                    Filter by category
-                                  </span>
-                                  <select
-                                    value={taskThreeCategoryFilter}
-                                    onChange={(event) => {
-                                      setTaskThreeCategoryFilter(
-                                        event.target.value,
-                                      );
-                                      setTaskThreePage(1);
-                                    }}
-                                  >
-                                    <option value="ALL">All categories</option>
-                                    {taskThreeCategories.map((category) => (
-                                      <option value={category} key={category}>
-                                        {category}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <ChevronDown size={15} aria-hidden="true" />
-                                </label>
+                                {!showTaskThreeThemes && (
                                 <label className="oral-task3-select">
                                   <span className="sr-only">
                                     Filter by CLB level
@@ -4022,22 +4108,56 @@ export default function WorkspaceApp() {
                                   </select>
                                   <ChevronDown size={15} aria-hidden="true" />
                                 </label>
+                                )}
                                 <span className="oral-task3-count">
                                   {filteredTaskThreeEssays.length} topics
                                 </span>
                               </div>
-                              {visibleTaskThreeEssays.length ? (
+                              {showTaskThreeThemes ? (
+                                <div className="oral-task3-theme-grid">
+                                  {taskThreeThemeCards.map((theme, index) => {
+                                    const ThemeIcon =
+                                      taskThreeThemeIcons[theme.slug];
+                                    return (
+                                      <button
+                                        type="button"
+                                        className="oral-task3-theme-card"
+                                        key={theme.slug}
+                                        onClick={() => {
+                                          setTaskThreeCategoryFilter(theme.slug);
+                                          setTaskThreePage(1);
+                                        }}
+                                      >
+                                        <span
+                                          className={`oral-task3-card-icon tone-${index % 4}`}
+                                        >
+                                          <ThemeIcon size={22} />
+                                        </span>
+                                        <span>
+                                          <b>{theme.name}</b>
+                                          <small>
+                                            {`${theme.count} ${theme.count === 1 ? "topic" : "topics"}`}
+                                          </small>
+                                        </span>
+                                        <ChevronRight
+                                          size={17}
+                                          aria-hidden="true"
+                                        />
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : visibleTaskThreeEssays.length ? (
                                 <>
-                                  <div className="oral-task3-topic-grid">
+                                  <div className="oral-task3-topic-grid is-task3">
                                     {visibleTaskThreeEssays.map(
                                       (essay, index) => {
-                                        const category =
-                                          taskThreeCategory(essay);
+                                        const theme = taskThreeTheme(essay);
                                         const CategoryIcon =
-                                          taskThreeCategoryIcon(category);
+                                          taskThreeThemeIcons[theme.slug];
                                         const isLocked =
                                           !sessionEmail &&
-                                          essay.id !== taskThreeEssays[0]?.id;
+                                          essay.id !== freeTaskThreeId;
                                         const levels = [
                                           essay.versions.some((version) =>
                                             version.versionLabel
@@ -4092,9 +4212,14 @@ export default function WorkspaceApp() {
                                               <CategoryIcon size={22} />
                                             </span>
                                             <span className="oral-task3-card-copy">
-                                              <b>{essay.title}</b>
+                                              <b>
+                                                {essay.title.replace(
+                                                  / (?=[?!:;])/g,
+                                                  "\u00a0",
+                                                )}
+                                              </b>
                                               <span>
-                                                <i>{category}</i>
+                                                {!openTaskThreeTheme && <i>{theme.name}</i>}
                                                 {levels && <i>{levels}</i>}
                                               </span>
                                             </span>
@@ -4111,17 +4236,10 @@ export default function WorkspaceApp() {
                                       },
                                     )}
                                   </div>
-                                  <div className="oral-task3-pagination">
+                                  {taskThreePageCount > 1 && (
+<div className="oral-task3-pagination">
                                     <span>
-                                      Showing{" "}
-                                      {(taskThreePage - 1) * taskThreePageSize +
-                                        1}
-                                      –
-                                      {Math.min(
-                                        taskThreePage * taskThreePageSize,
-                                        filteredTaskThreeEssays.length,
-                                      )}{" "}
-                                      of {filteredTaskThreeEssays.length} topics
+                                      {`${(taskThreePage - 1) * taskThreePageSize + 1}–${Math.min(taskThreePage * taskThreePageSize, filteredTaskThreeEssays.length)} / ${filteredTaskThreeEssays.length} topics`}
                                     </span>
                                     <div>
                                       <button
@@ -4179,6 +4297,7 @@ export default function WorkspaceApp() {
                                       </button>
                                     </div>
                                   </div>
+)}
                                 </>
                               ) : (
                                 <div className="notice-box" role="status">
@@ -4389,7 +4508,11 @@ export default function WorkspaceApp() {
                       </div>
                     </header>
                     <div className="grammar-guide-list">
-                      {grammarNotes.map((g, i) => (
+                      {grammarNotes.map((g, i) => {
+                        const grammarRows = g.explanation
+                          ? parseSeparatedGrammar(g.explanation)
+                          : null;
+                        return (
                         <details className="grammar-guide-row" key={g.id}>
                           <summary>
                             <span
@@ -4400,9 +4523,13 @@ export default function WorkspaceApp() {
                             </span>
                             <strong>{g.rule}</strong>
                             <span className="grammar-guide-preview">
-                              {[g.example, g.explanation]
-                                .filter(Boolean)
-                                .join(" · ") || g.topic.title}
+                              {grammarRows
+                                ?.map((row) => row.structure)
+                                .join(" · ") ||
+                                [g.example, g.explanation]
+                                  .filter(Boolean)
+                                  .join(" · ") ||
+                                g.topic.title}
                             </span>
                             <ChevronRight
                               className="grammar-guide-chevron"
@@ -4420,7 +4547,23 @@ export default function WorkspaceApp() {
                             {g.explanation && (
                               <div>
                                 <span>EXPLANATION</span>
-                                <p>{g.explanation}</p>
+                                {grammarRows?.length ? (
+                                  <dl className="task1-grammar-rows">
+                                    {grammarRows.map((row) => (
+                                      <div key={`${row.structure}-${row.example}`}>
+                                        <dt>{row.structure}</dt>
+                                        <dd>
+                                          {row.example}
+                                          {row.purpose && (
+                                            <small>{row.purpose}</small>
+                                          )}
+                                        </dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                ) : (
+                                  <p>{g.explanation}</p>
+                                )}
                               </div>
                             )}
                             <small>{g.topic.title}</small>
@@ -4435,7 +4578,8 @@ export default function WorkspaceApp() {
                             </button>
                           </div>
                         </details>
-                      ))}
+                        );
+                      })}
                       {!contentLoading && grammarNotes.length === 0 && (
                         <div className="notice-box">
                           No published grammar notes yet.
@@ -4522,9 +4666,12 @@ export default function WorkspaceApp() {
                           <div className="prompt-tip">
                             <Sparkles size={15} />
                             <span>
-                              <b>Tip:</b> Start with a polite opening, ask one
-                              clear question at a time, and use follow-up
-                              questions naturally.
+                              <b>Tip:</b>
+                              {isPresentationPractice
+                                ? " Keep a clear order, link your ideas, and finish with your future plans."
+                                : isTaskOnePractice
+                                  ? " Answer directly, give one reason, then add a short personal example."
+                                  : " Start with a polite opening, ask one clear question at a time, and use follow-up questions naturally."}
                             </span>
                           </div>
                         </div>
@@ -4572,44 +4719,95 @@ export default function WorkspaceApp() {
                           </div>
                         ) : (
                           <>
-                          {activeTopicRecord?.theme.task?.type === "TASK2" && (
-                            <div className="task2-content-tabs" role="tablist" aria-label="Task 2 learning sections">
-                              <button
-                                type="button"
-                                role="tab"
-                                id="task2-tab-guide"
-                                aria-selected={taskTwoPracticeTab === "guide"}
-                                aria-controls="task2-panel-guide"
-                                className={taskTwoPracticeTab === "guide" ? "is-active" : ""}
-                                onClick={() => setTaskTwoPracticeTab("guide")}
-                              >
-                                <MessageCircle size={16} /> Scenario guide
-                              </button>
-                              <button
-                                type="button"
-                                role="tab"
-                                id="task2-tab-vocabulary"
-                                aria-selected={taskTwoPracticeTab === "vocabulary"}
-                                aria-controls="task2-panel-vocabulary"
-                                className={taskTwoPracticeTab === "vocabulary" ? "is-active" : ""}
-                                onClick={() => setTaskTwoPracticeTab("vocabulary")}
-                              >
-                                <BookOpen size={16} /> Vocabulary
-                              </button>
-                              <button
-                                type="button"
-                                role="tab"
-                                id="task2-tab-grammar"
-                                aria-selected={taskTwoPracticeTab === "grammar"}
-                                aria-controls="task2-panel-grammar"
-                                className={taskTwoPracticeTab === "grammar" ? "is-active" : ""}
-                                onClick={() => setTaskTwoPracticeTab("grammar")}
-                              >
-                                <Sparkles size={16} /> Grammar
-                              </button>
+                          {hasPracticeTabs && (
+                            <div
+                              className="task2-content-tabs"
+                              role="tablist"
+                              aria-label="Learning sections"
+                            >
+                              {(isPresentationPractice
+                                ? ([
+                                    ["guide", "Model presentation", UserRound],
+                                    ["tips", "Exam tips", Sparkles],
+                                  ] as const)
+                                : ([
+                                    [
+                                      "guide",
+                                      isTaskOnePractice
+                                        ? "Questions & answers"
+                                        : "Scenario guide",
+                                      MessageCircle,
+                                    ],
+                                    ["vocabulary", "Vocabulary", BookOpen],
+                                    ["grammar", "Grammar", Sparkles],
+                                  ] as const)
+                              ).map(([tab, label, TabIcon]) => (
+                                <button
+                                  type="button"
+                                  role="tab"
+                                  key={tab}
+                                  id={`task2-tab-${tab}`}
+                                  aria-selected={taskTwoPracticeTab === tab}
+                                  aria-controls={`task2-panel-${tab}`}
+                                  className={
+                                    taskTwoPracticeTab === tab ? "is-active" : ""
+                                  }
+                                  onClick={() => setTaskTwoPracticeTab(tab)}
+                                >
+                                  <TabIcon size={16} /> {label}
+                                </button>
+                              ))}
                             </div>
                           )}
-                          {(activeTopicRecord?.theme.task?.type !== "TASK2" || taskTwoPracticeTab === "guide") && (
+                          {taskOneContent && taskTwoPracticeTab === "guide" && (
+                            <div
+                              className="question-builder"
+                              role="tabpanel"
+                              id="task2-panel-guide"
+                              aria-labelledby="task2-tab-guide"
+                            >
+                              <div className="builder-head">
+                                <div>
+                                  <h3>
+                                    {isPresentationPractice
+                                      ? "Model presentation"
+                                      : "Questions & answers"}
+                                  </h3>
+                                  <p>
+                                    {isPresentationPractice
+                                      ? "Read it aloud, then replace the details with your own."
+                                      : "Read the question, answer it yourself, then compare with the model answer."}
+                                  </p>
+                                </div>
+                                {taskOneContent.kind === "answers" && (
+                                  <span>
+                                    {taskOneContent.items.length} questions
+                                  </span>
+                                )}
+                              </div>
+                              <TaskOneAnswers
+                                content={taskOneContent}
+                                language={language}
+                              />
+                            </div>
+                          )}
+                          {isPresentationPractice &&
+                            taskTwoPracticeTab === "tips" && (
+                              <div
+                                className="question-builder"
+                                role="tabpanel"
+                                id="task2-panel-tips"
+                                aria-labelledby="task2-tab-tips"
+                              >
+                                <TaskOneExamTips
+                                  text={
+                                    activeTopicRecord?.extraInformation ?? null
+                                  }
+                                  language={language}
+                                />
+                              </div>
+                            )}
+                          {!isTaskOnePractice && (!hasPracticeTabs || taskTwoPracticeTab === "guide") && (
                           <div
                             className="question-builder"
                             role={activeTopicRecord?.theme.task?.type === "TASK2" ? "tabpanel" : undefined}
@@ -4637,6 +4835,11 @@ export default function WorkspaceApp() {
                                   <MessageCircle size={14} /> SAMPLE OPENING
                                 </span>
                                 <p>{scenarioExercise.opening}</p>
+                                <ListenButton
+                                  text={scenarioExercise.opening}
+                                  subject={scenarioExercise.opening}
+                                  language={language}
+                                />
                               </div>
                             )}
                             {scenarioExercise.groups.length ? (
@@ -4660,6 +4863,12 @@ export default function WorkspaceApp() {
                                             )}
                                           </span>
                                           <p>{item.text}</p>
+                                          <ListenButton
+                                            compact
+                                            text={item.text}
+                                            subject={item.text}
+                                            language={language}
+                                          />
                                         </article>
                                       ))}
                                     </div>
@@ -4678,6 +4887,11 @@ export default function WorkspaceApp() {
                                   <CheckCircle2 size={14} /> SAMPLE CLOSING
                                 </span>
                                 <p>{scenarioExercise.closing}</p>
+                                <ListenButton
+                                  text={scenarioExercise.closing}
+                                  subject={scenarioExercise.closing}
+                                  language={language}
+                                />
                               </div>
                             )}
                             {submitted && (
@@ -4695,12 +4909,12 @@ export default function WorkspaceApp() {
                           </>
                         )}
                         {activeTopicRecord && (
-                          (activeTopicRecord.theme.task?.type !== "TASK2" || taskTwoPracticeTab === "vocabulary") && (
+                          (!hasPracticeTabs || taskTwoPracticeTab === "vocabulary") && (
                           <section
                             className="topic-vocab-panel"
-                            role={activeTopicRecord.theme.task?.type === "TASK2" ? "tabpanel" : undefined}
-                            id={activeTopicRecord.theme.task?.type === "TASK2" ? "task2-panel-vocabulary" : undefined}
-                            aria-labelledby={activeTopicRecord.theme.task?.type === "TASK2" ? "task2-tab-vocabulary" : undefined}
+                            role={hasPracticeTabs ? "tabpanel" : undefined}
+                            id={hasPracticeTabs ? "task2-panel-vocabulary" : undefined}
+                            aria-labelledby={hasPracticeTabs ? "task2-tab-vocabulary" : undefined}
                           >
                             <div className="topic-vocab-heading">
                               <div className="topic-vocab-icon">
@@ -4748,7 +4962,7 @@ export default function WorkspaceApp() {
                           </section>
                           )
                         )}
-                        {activeTopicRecord?.theme.task?.type === "TASK2" &&
+                        {hasPracticeTabs &&
                           taskTwoPracticeTab === "grammar" && (
                             <section
                               className="topic-grammar-panel"
@@ -4761,7 +4975,11 @@ export default function WorkspaceApp() {
                                   <Sparkles size={17} />
                                 </div>
                                 <div>
-                                  <span>GRAMMAR FOR THIS TASK 2 TOPIC</span>
+                                  <span>
+                                    {isTaskOnePractice
+                                      ? "GRAMMAR FOR THIS TASK 1 TOPIC"
+                                      : "GRAMMAR FOR THIS TASK 2 TOPIC"}
+                                  </span>
                                   <h3>Grammar for this topic</h3>
                                   <p>
                                     A quick grammar guide for using French in
@@ -4862,18 +5080,31 @@ export default function WorkspaceApp() {
                           </div>
                           <h3>What to focus on</h3>
                           <ul>
-                            <li>
-                              <CheckCircle2 size={15} /> Be polite and clear
-                            </li>
-                            <li>
-                              <CheckCircle2 size={15} /> Ask complete questions
-                            </li>
-                            <li>
-                              <CheckCircle2 size={15} /> Add a follow-up
-                            </li>
-                            <li>
-                              <CheckCircle2 size={15} /> Speak at a natural pace
-                            </li>
+                            {(isPresentationPractice
+                              ? [
+                                  "Introduce yourself clearly",
+                                  "Follow a logical order",
+                                  "Link your ideas",
+                                  "Speak at a natural pace",
+                                ]
+                              : isTaskOnePractice
+                              ? [
+                                  "Answer the question directly",
+                                  "Give one clear reason",
+                                  "Add a personal example",
+                                  "Speak at a natural pace",
+                                ]
+                              : [
+                                  "Be polite and clear",
+                                  "Ask complete questions",
+                                  "Add a follow-up",
+                                  "Speak at a natural pace",
+                                ]
+                            ).map((point) => (
+                              <li key={point}>
+                                <CheckCircle2 size={15} /> {point}
+                              </li>
+                            ))}
                           </ul>
                         </div>
                         <div className="side-card encouragement">
