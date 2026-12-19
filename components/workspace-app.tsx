@@ -236,7 +236,7 @@ type TaskThreeContentBlock = {
 
 function isTaskThreeContentHeading(line: string) {
   if (
-    /^(introduction|paragraphe\s+\d+|conclusion|argument\s+[1-3]|expérience personnelle|enquête|exemple|matière\s+[1-3]\s+—.*)$/i.test(
+    /^(introduction|paragraphe\s+\d+(\s+—.*)?|conclusion|argument\s+\d(\s+—.*)?|expérience personnelle|enquête|exemple|matière\s+[1-3]\s+—.*)$/i.test(
       line,
     )
   )
