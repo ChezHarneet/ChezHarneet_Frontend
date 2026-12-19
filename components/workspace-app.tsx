@@ -502,6 +502,74 @@ const taskTwoCategoryLabels = [
   { slug: "travel", name: "Travel" },
 ] as const;
 
+/** Category of each Task 2 situation, by title. Situations not listed are matched by their wording. */
+const taskTwoTitleCategories = new Map<string, string>(
+  ([
+  ["Location de maison", "daily-life"],
+  ["Chambre en colocation", "daily-life"],
+  ["Trouver un appartement au Canada", "daily-life"],
+  ["Meubles à vendre", "daily-life"],
+  ["Garder la maison d'un ami", "daily-life"],
+  ["Nouveau quartier", "daily-life"],
+  ["Secrétaire du médecin", "daily-life"],
+  ["Trouver un médecin", "daily-life"],
+  ["Services à domicile", "daily-life"],
+  ["Acheter des meubles et se faire livrer", "daily-life"],
+  ["Acheter et Livraison de meubles", "daily-life"],
+  ["Transports en commun", "daily-life"],
+  ["Covoiturage", "daily-life"],
+  ["Être végétarien au Canada", "daily-life"],
+  ["Chef cuisinier à domicile", "daily-life"],
+  ["Aider au déménagement", "daily-life"],
+  ["Inscrire ses enfants à l'école", "studies"],
+  ["Fête de l'école", "studies"],
+  ["École de langues", "studies"],
+  ["Étudier à l'étranger", "studies"],
+  ["Travailler au Canada cet été", "work"],
+  ["Nouvel emploi – ami(e)", "work"],
+  ["Ancien collègue – nouveau travail", "work"],
+  ["Ancien collègue – nouveau travai", "work"],
+  ["Entretien d’embauche", "work"],
+  ["Entretien d'embauche", "work"],
+  ["Cadeau pour l'enfant d'un ami", "society"],
+  ["Garder un enfant", "society"],
+  ["Garder le chien d'un voisin", "society"],
+  ["Organisation d’une fête d’anniversaire", "society"],
+  ["Organisation d'une fête d'anniversaire", "society"],
+  ["Mariage d'un collègue", "society"],
+  ["Bénévolat – protection animale", "society"],
+  ["Anniversaire sur un bateau", "society"],
+  ["Le Nouvel An au Canada", "society"],
+  ["Rencontrer des gens au Canada", "society"],
+  ["Fête des voisins", "society"],
+  ["S'inscrire à la ludothèque", "leisure"],
+  ["Cours de guitare", "leisure"],
+  ["Cours de danse", "leisure"],
+  ["Club de sport", "leisure"],
+  ["Festival de musique", "leisure"],
+  ["Club de randonnée", "leisure"],
+  ["Sortie au spectacle", "leisure"],
+  ["Visite au musée", "leisure"],
+  ["Restaurant", "leisure"],
+  ["Article sur un livre", "leisure"],
+  ["Article sur un film", "leisure"],
+  ["Participer à une émission de télévision", "leisure"],
+  ["Louer un chalet au bord de la mer", "travel"],
+  ["Location de voiture", "travel"],
+  ["Location de vélo", "travel"],
+  ["Office de tourisme – Visite au zoo", "travel"],
+  ["Assurance – voiture en panne", "travel"],
+  ["Ami de retour d'un voyage au Canada", "travel"],
+  ["Week-end dans une ville", "travel"],
+  ["Agence de voyage – séjour au Canada", "travel"],
+  ["Réservation d'hôtel", "travel"],
+  ["Vacances au bord de la mer", "travel"],
+  ] as Array<[string, string]>).map(([title, slug]) => [taskTwoTitleKey(title), slug]),
+);
+function taskTwoTitleKey(title: string) {
+  return title.toLowerCase().replace(/[’‘`´]/g, "'").replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+}
+
 function isSourceCollectionTheme(theme: SpeakingContentTheme) {
   return /^a88(?:-|\s)/i.test(theme.slug) || /^a88(?:\s|\b)/i.test(theme.name);
 }
@@ -515,7 +583,8 @@ function taskTwoDisplayCategory(
   }
 
   const text = `${topic.title} ${topic.situation ?? ""}`.toLowerCase();
-  const slug = /école|étud|cours|formation|langue/.test(text)
+  const listed = taskTwoTitleCategories.get(taskTwoTitleKey(topic.title));
+  const slug = listed ?? (/école|étud|cours|formation|langue/.test(text)
     ? "studies"
     : /emploi|travaill|collègue|cuisinier|secrétaire|embauche|domicile/.test(
           text,
@@ -533,7 +602,7 @@ function taskTwoDisplayCategory(
                 text,
               )
             ? "society"
-            : "daily-life";
+            : "daily-life");
 
   const category = taskTwoCategoryLabels.find((item) => item.slug === slug)!;
   return { ...category, id: category.slug };
