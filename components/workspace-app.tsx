@@ -276,7 +276,7 @@ function taskThreeContentBlocks(content: string): TaskThreeContentBlock[] {
 
   const contentWithMarkers = content
     .replace(
-      /(?<=[.!?])\s+(Introduction|Paragraphe\s+\d+|Conclusion|Argument\s+[1-3]|Expérience personnelle|Enquête)\b\s+/gi,
+      /(?<=[.!?])\s+(Introduction|Paragraphe\s+\d+|Conclusion|Argument\s+\d|Expérience personnelle|Enquête)\b(?!\s*—)\s+/gi,
       "\n\n$1\n",
     )
     .replace(/(?<=[.!?])\s+([2-3])\.\s+(?=[A-ZÀ-ÖØ-Þ])/g, "\n$1. ");
