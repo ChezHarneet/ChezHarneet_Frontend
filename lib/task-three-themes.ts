@@ -97,6 +97,7 @@ export const taskThreeThemes: TaskThreeTheme[] = [
       "À votre avis, les métiers les plus difficiles devraient-ils être mieux payés ?",
       "Quel travail souhaitez-vous essayer un jour ? Justifiez.",
       "Est-il nécessaire que les entreprises offrent des formations régulières à leur personnel ?",
+      "Pour quelles raisons le métier de professeur peut-il paraître difficile ?",
     ],
     wording: /travail|emploi|employ[eé]|m[eé]tier|salaire|entreprise/,
   },
