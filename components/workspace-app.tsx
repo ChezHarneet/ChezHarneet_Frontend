@@ -216,6 +216,53 @@ const taskThreeThemeIcons: Record<TaskThreeThemeSlug, LucideIcon> = {
   autres: BookOpen,
 };
 
+/* ------------------------------------------------------------------ */
+/* Colour system: one fixed colour per theme / category / topic subject. */
+/* Colours follow meaning, never the position of a card in a list.       */
+/* Change a colour here and it updates everywhere.                       */
+/* ------------------------------------------------------------------ */
+type Tone = "blue" | "green" | "red" | "gold" | "violet" | "teal" | "orange";
+
+const taskThreeThemeTones: Record<TaskThreeThemeSlug, Tone> = {
+  education: "blue",
+  environnement: "green",
+  sante: "red",
+  travail: "gold",
+  famille: "violet",
+  internet: "teal",
+  immigration: "orange",
+  autres: "blue",
+};
+
+const taskTwoCategoryTones: Record<string, Tone> = {
+  "daily-life": "blue",
+  studies: "gold",
+  work: "orange",
+  society: "green",
+  leisure: "violet",
+  travel: "teal",
+};
+
+function taskTwoCategoryTone(slug: string): Tone {
+  return taskTwoCategoryTones[slug] ?? "blue";
+}
+
+function taskOneTopicTone(slug: string): Tone {
+  if (/je-me-presente/.test(slug)) return "blue";
+  if (/famille/.test(slug)) return "violet";
+  if (/personnalite/.test(slug)) return "gold";
+  if (/canada/.test(slug)) return "red";
+  if (/logement/.test(slug)) return "blue";
+  if (/routine|transport/.test(slug)) return "teal";
+  if (/etude/.test(slug)) return "gold";
+  if (/travail/.test(slug)) return "orange";
+  if (/loisir|sport/.test(slug)) return "green";
+  if (/voyage/.test(slug)) return "teal";
+  if (/amis|sociale/.test(slug)) return "violet";
+  if (/bien-etre|technologie/.test(slug)) return "red";
+  return "blue";
+}
+
 function taskThreeVersionOrder(label: string) {
   const normalized = label.toLocaleLowerCase("fr");
   if (normalized.includes("clb 7")) return 0;
@@ -2635,6 +2682,13 @@ export default function WorkspaceApp() {
         )}
         <div
           className={`page-content${page === "landing" ? " landing-content" : ""}${page === "dashboard" ? " dashboard-content" : ""}`}
+          data-task={
+            page === "speaking"
+              ? selectedSpeakingTaskSpec.type
+              : inTopicView && topicSection === "speaking"
+                ? activeTask?.type
+                : undefined
+          }
         >
           {page === "landing" ? (
             <>
@@ -3553,7 +3607,7 @@ export default function WorkspaceApp() {
                         </div>
                         {filteredTaskOneTopics.length ? (
                           <div className="oral-task3-topic-grid">
-                            {filteredTaskOneTopics.map((topic, index) => {
+                            {filteredTaskOneTopics.map((topic) => {
                               const TopicIcon = taskOneTopicIcon(topic.slug);
                               const isLocked =
                                 !sessionEmail &&
@@ -3572,7 +3626,7 @@ export default function WorkspaceApp() {
                                   onClick={() => startTopic(topic)}
                                 >
                                   <span
-                                    className={`oral-task3-card-icon tone-${index % 4}`}
+                                    className={`oral-task3-card-icon tone-${taskOneTopicTone(topic.slug)}`}
                                   >
                                     <TopicIcon size={22} />
                                   </span>
@@ -3652,7 +3706,7 @@ export default function WorkspaceApp() {
                             <>
                               <div className="oral-task3-topic-grid">
                                 {visibleTaskTwoTopics.map(
-                                  ({ topic, category }, index) => {
+                                  ({ topic, category }) => {
                                     const CategoryIcon = speakingThemeIcon(category.slug);
                                     const isLocked =
                                       !sessionEmail &&
@@ -3670,7 +3724,7 @@ export default function WorkspaceApp() {
                                           startTopic(topic);
                                         }}
                                       >
-                                        <span className={`oral-task3-card-icon tone-${index % 4}`}>
+                                        <span className={`oral-task3-card-icon tone-${taskTwoCategoryTone(category.slug)}`}>
                                           <CategoryIcon size={22} />
                                         </span>
                                         <span className="oral-task3-card-copy">
@@ -3828,7 +3882,9 @@ export default function WorkspaceApp() {
                                       taskThreeTheme(selectedSpeakingEssay).slug
                                     ];
                                   return (
-                                    <span className="oral-task3-detail-icon">
+                                    <span
+                                      className={`oral-task3-detail-icon tone-${taskThreeThemeTones[taskThreeTheme(selectedSpeakingEssay).slug] ?? "blue"}`}
+                                    >
                                       <CategoryIcon size={28} />
                                     </span>
                                   );
@@ -4224,7 +4280,7 @@ export default function WorkspaceApp() {
                               </div>
                               {showTaskThreeThemes ? (
                                 <div className="oral-task3-theme-grid">
-                                  {taskThreeThemeCards.map((theme, index) => {
+                                  {taskThreeThemeCards.map((theme) => {
                                     const ThemeIcon =
                                       taskThreeThemeIcons[theme.slug];
                                     return (
@@ -4238,7 +4294,7 @@ export default function WorkspaceApp() {
                                         }}
                                       >
                                         <span
-                                          className={`oral-task3-card-icon tone-${index % 4}`}
+                                          className={`oral-task3-card-icon tone-${taskThreeThemeTones[theme.slug] ?? "blue"}`}
                                         >
                                           <ThemeIcon size={22} />
                                         </span>
@@ -4260,7 +4316,7 @@ export default function WorkspaceApp() {
                                 <>
                                   <div className="oral-task3-topic-grid is-task3">
                                     {visibleTaskThreeEssays.map(
-                                      (essay, index) => {
+                                      (essay) => {
                                         const theme = taskThreeTheme(essay);
                                         const CategoryIcon =
                                           taskThreeThemeIcons[theme.slug];
@@ -4316,7 +4372,7 @@ export default function WorkspaceApp() {
                                             }}
                                           >
                                             <span
-                                              className={`oral-task3-card-icon tone-${index % 4}`}
+                                              className={`oral-task3-card-icon tone-${taskThreeThemeTones[theme.slug] ?? "blue"}`}
                                             >
                                               <CategoryIcon size={22} />
                                             </span>
