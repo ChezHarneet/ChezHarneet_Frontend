@@ -1,4 +1,5 @@
 "use client";
+import { ExamSimulator } from "./exam-simulator";
 
 import { apiFetch, refreshAccessToken, revokeRefreshSession } from "../lib/api";
 import { speakFrench } from "../lib/speech";
@@ -2390,7 +2391,11 @@ export default function WorkspaceApp() {
           <button
             className={`nav-link ${page === "practice" ? "active" : ""}`}
             title="Practice room"
-            onClick={() => go("practice")}
+            onClick={() => {
+              setActiveTopic("");
+              setActiveTopicId("");
+              go("practice");
+            }}
           >
             <Target size={18} />
             <span>Practice room</span>
@@ -4680,6 +4685,13 @@ export default function WorkspaceApp() {
                       </button>
                     </div>
                   </section>
+                ) : !activeTopic ? (
+                  <ExamSimulator
+                    content={speakingContent}
+                    loading={contentLoading}
+                    signedIn={Boolean(sessionEmail)}
+                    onSignIn={openSignIn}
+                  />
                 ) : (
                   <>
                     <button
