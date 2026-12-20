@@ -5,11 +5,13 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  Download,
   Eye,
   Flame,
   LockKeyhole,
   MessageCircle,
   Mic,
+  MicOff,
   Pause,
   Play,
   RotateCcw,
@@ -330,6 +332,154 @@ function useBeep(enabled: boolean) {
 
 type Stage = "home" | "ready" | "running" | "review" | "done";
 
+type RecStatus = "idle" | "asking" | "ready" | "denied" | "unsupported";
+type Recording = { url: string; ext: string; seconds: number };
+
+const REC_PREF_KEY = "chez-sim-record";
+
+function pickMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const options = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  return options.find((t) => MediaRecorder.isTypeSupported?.(t)) ?? "";
+}
+
+/** Records the student's voice with the browser microphone. Nothing is uploaded. */
+function useRecorder() {
+  const stream = useRef<MediaStream | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const startedAt = useRef(0);
+  const pausedFor = useRef(0);
+  const pausedAt = useRef(0);
+  const [status, setStatus] = useState<RecStatus>("idle");
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    const ok =
+      typeof window !== "undefined" &&
+      !!navigator.mediaDevices?.getUserMedia &&
+      typeof MediaRecorder !== "undefined";
+    if (!ok) setStatus("unsupported");
+  }, []);
+
+  const prepare = useCallback(async () => {
+    if (stream.current) return true;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setStatus("unsupported");
+      return false;
+    }
+    setStatus("asking");
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      setStatus("ready");
+      return true;
+    } catch {
+      setStatus("denied");
+      return false;
+    }
+  }, []);
+
+  const discard = useCallback(() => {
+    const rec = recorder.current;
+    recorder.current = null;
+    chunks.current = [];
+    if (rec && rec.state !== "inactive") {
+      rec.ondataavailable = null;
+      rec.onstop = null;
+      try {
+        rec.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    setLive(false);
+  }, []);
+
+  const start = useCallback(() => {
+    if (!stream.current) return;
+    discard();
+    const mime = pickMime();
+    let rec: MediaRecorder;
+    try {
+      rec = mime ? new MediaRecorder(stream.current, { mimeType: mime }) : new MediaRecorder(stream.current);
+    } catch {
+      return;
+    }
+    chunks.current = [];
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.current.push(e.data);
+    };
+    rec.start(1000);
+    recorder.current = rec;
+    startedAt.current = Date.now();
+    pausedFor.current = 0;
+    setLive(true);
+  }, [discard]);
+
+  const pause = useCallback(() => {
+    const rec = recorder.current;
+    if (rec && rec.state === "recording") {
+      rec.pause();
+      pausedAt.current = Date.now();
+    }
+  }, []);
+
+  const resume = useCallback(() => {
+    const rec = recorder.current;
+    if (rec && rec.state === "paused") {
+      rec.resume();
+      pausedFor.current += Date.now() - pausedAt.current;
+    }
+  }, []);
+
+  const stop = useCallback(
+    () =>
+      new Promise<Recording | null>((resolve) => {
+        const rec = recorder.current;
+        if (!rec || rec.state === "inactive") {
+          resolve(null);
+          return;
+        }
+        if (rec.state === "paused") pausedFor.current += Date.now() - pausedAt.current;
+        const seconds = Math.max(0, (Date.now() - startedAt.current - pausedFor.current) / 1000);
+        rec.onstop = () => {
+          const type = rec.mimeType || chunks.current[0]?.type || "audio/webm";
+          const blob = new Blob(chunks.current, { type });
+          chunks.current = [];
+          recorder.current = null;
+          setLive(false);
+          if (!blob.size) {
+            resolve(null);
+            return;
+          }
+          resolve({
+            url: URL.createObjectURL(blob),
+            ext: type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm",
+            seconds,
+          });
+        };
+        rec.stop();
+      }),
+    [],
+  );
+
+  const release = useCallback(() => {
+    discard();
+    stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current = null;
+    setStatus((s) => (s === "unsupported" ? s : "idle"));
+  }, [discard]);
+
+  useEffect(() => release, [release]);
+
+  return useMemo(
+    () => ({ status, live, prepare, start, pause, resume, stop, discard, release }),
+    [status, live, prepare, start, pause, resume, stop, discard, release],
+  );
+}
+
 export function ExamSimulator({
   content,
   loading,
@@ -356,6 +506,61 @@ export function ExamSimulator({
   const [checks, setChecks] = useState<Record<string, boolean[]>>({});
   const [history, setHistory] = useState<History>({ sessions: 0, days: [] });
   const endAt = useRef(0);
+  const mic = useRecorder();
+  const [recordOn, setRecordOn] = useState(true);
+  const [recordings, setRecordings] = useState<Partial<Record<TaskKey, Recording>>>({});
+  const recordingsRef = useRef(recordings);
+  recordingsRef.current = recordings;
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REC_PREF_KEY);
+      if (saved === "off") setRecordOn(false);
+    } catch {
+      /* storage not available */
+    }
+  }, []);
+
+  const toggleRecord = () => {
+    setRecordOn((on) => {
+      const next = !on;
+      try {
+        window.localStorage.setItem(REC_PREF_KEY, next ? "on" : "off");
+      } catch {
+        /* storage not available */
+      }
+      if (!next) mic.release();
+      return next;
+    });
+  };
+
+  const clearRecordings = useCallback(() => {
+    Object.values(recordingsRef.current).forEach((r) => r && URL.revokeObjectURL(r.url));
+    setRecordings({});
+  }, []);
+
+  useEffect(
+    () => () => {
+      Object.values(recordingsRef.current).forEach((r) => r && URL.revokeObjectURL(r.url));
+    },
+    [],
+  );
+
+  const dropRecording = (key: TaskKey) => {
+    setRecordings((prev) => {
+      const old = prev[key];
+      if (old) URL.revokeObjectURL(old.url);
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const quit = () => {
+    mic.release();
+    clearRecordings();
+    setStage("home");
+  };
   const beep = useBeep(sound);
 
   useEffect(() => setHistory(readHistory()), []);
@@ -380,23 +585,33 @@ export function ExamSimulator({
     setStep(0);
     setDraw(first);
     setChecks({});
+    clearRecordings();
     setStage("ready");
   };
 
-  const launch = () => {
-    if (!info) return;
+  const launch = async () => {
+    if (!info || !task) return;
+    dropRecording(task);
+    mic.discard();
+    if (recordOn) await mic.prepare();
     setPhaseIndex(0);
     setT1Index(0);
     setShowModel(false);
     startPhase(info.phases[0].seconds);
     setStage("running");
     beep([660, 880]);
+    if (recordOn && info.phases[0].kind === "speak") mic.start();
   };
 
   const finishTask = useCallback(() => {
     beep([880, 660, 520]);
     setStage("review");
-  }, [beep]);
+    const key = task;
+    if (!key) return;
+    void mic.stop().then((rec) => {
+      if (rec) setRecordings((prev) => ({ ...prev, [key]: rec }));
+    });
+  }, [beep, mic, task]);
 
   const nextPhase = useCallback(() => {
     if (!info) return;
@@ -404,10 +619,11 @@ export function ExamSimulator({
       setPhaseIndex((i) => i + 1);
       startPhase(info.phases[phaseIndex + 1].seconds);
       beep([660, 880]);
+      if (recordOn && info.phases[phaseIndex + 1].kind === "speak") mic.start();
     } else {
       finishTask();
     }
-  }, [info, phaseIndex, startPhase, beep, finishTask]);
+  }, [info, phaseIndex, startPhase, beep, finishTask, recordOn, mic]);
 
   // The countdown is based on a fixed end time, so it stays accurate even
   // when the browser slows timers down.
@@ -428,8 +644,10 @@ export function ExamSimulator({
     if (paused) {
       endAt.current = Date.now() + remaining * 1000;
       setPaused(false);
+      mic.resume();
     } else {
       setPaused(true);
+      mic.pause();
     }
   };
 
@@ -456,6 +674,7 @@ export function ExamSimulator({
     };
     writeHistory(updated);
     setHistory(updated);
+    mic.release();
     setStage("done");
   };
 
@@ -584,7 +803,7 @@ export function ExamSimulator({
       {(stage === "ready" || stage === "running" || stage === "review") && info && draw && (
         <div className="sim-stage">
           <div className="sim-topbar">
-            <button type="button" className="sim-ghost" onClick={() => setStage("home")}>
+            <button type="button" className="sim-ghost" onClick={quit}>
               ← Quitter
             </button>
             {queue.length > 1 && (
@@ -646,7 +865,30 @@ export function ExamSimulator({
                   <button type="button" className="sim-secondary" onClick={reshuffle}>
                     <Shuffle size={16} /> Autre sujet
                   </button>
+                  {mic.status !== "unsupported" && (
+                    <button
+                      type="button"
+                      className={`sim-rec-toggle${recordOn ? " is-on" : ""}`}
+                      aria-pressed={recordOn}
+                      onClick={toggleRecord}
+                    >
+                      {recordOn ? <Mic size={16} /> : <MicOff size={16} />}
+                      {recordOn ? "Enregistrement activé" : "Enregistrement désactivé"}
+                    </button>
+                  )}
                 </div>
+              )}
+              {stage === "ready" && recordOn && mic.status === "denied" && (
+                <p className="sim-rec-note">
+                  <MicOff size={14} /> Le micro est bloqué. Autorisez le micro dans votre navigateur
+                  (icône à gauche de l&apos;adresse), puis relancez le chrono.
+                </p>
+              )}
+              {stage === "ready" && recordOn && mic.status !== "denied" && mic.status !== "unsupported" && (
+                <p className="sim-rec-note">
+                  <Mic size={14} /> Votre voix sera enregistrée pendant la parole, pour la réécouter
+                  ensuite. Rien n&apos;est envoyé : l&apos;enregistrement reste sur votre appareil.
+                </p>
               )}
               {stage === "running" && draw.task === "t1" && t1Index < draw.questions.length - 1 && (
                 <div className="sim-actions">
@@ -673,6 +915,11 @@ export function ExamSimulator({
                   <span className="sim-phase">
                     {stage === "ready" ? "Prêt(e) ?" : phase?.label}
                   </span>
+                  {stage === "running" && mic.live && (
+                    <span className={`sim-rec-live${paused ? " is-paused" : ""}`}>
+                      <i aria-hidden="true" /> {paused ? "Enregistrement en pause" : "Enregistrement…"}
+                    </span>
+                  )}
                   <div className="sim-ring">
                     <svg viewBox="0 0 220 220" aria-hidden="true">
                       <circle className="sim-ring-track" cx="110" cy="110" r={radius} />
@@ -709,6 +956,8 @@ export function ExamSimulator({
                         onClick={() => {
                           setPhaseIndex(0);
                           startPhase(info.phases[0].seconds);
+                          mic.discard();
+                          if (recordOn && info.phases[0].kind === "speak") mic.start();
                         }}
                         aria-label="Recommencer le chrono"
                       >
@@ -732,6 +981,36 @@ export function ExamSimulator({
 
           {stage === "review" && task && (
             <div className="sim-review">
+              {recordings[task] ? (
+                <div className="sim-card sim-recording">
+                  <div className="sim-recording-head">
+                    <span className="sim-recording-icon">
+                      <Mic size={18} />
+                    </span>
+                    <div>
+                      <h3>Réécoutez-vous</h3>
+                      <p className="sim-muted">
+                        Écoutez votre réponse ({formatTime(recordings[task]!.seconds)}), puis comparez avec le
+                        modèle. Notez les hésitations, les fautes et les idées oubliées.
+                      </p>
+                    </div>
+                  </div>
+                  <audio controls preload="metadata" src={recordings[task]!.url} className="sim-audio" />
+                  <a
+                    className="sim-ghost"
+                    href={recordings[task]!.url}
+                    download={`tcf-${task}-${new Date().toISOString().slice(0, 10)}.${recordings[task]!.ext}`}
+                  >
+                    <Download size={15} /> Télécharger
+                  </a>
+                </div>
+              ) : recordOn && mic.status === "denied" ? (
+                <div className="sim-card sim-recording is-empty">
+                  <p className="sim-muted">
+                    <MicOff size={14} /> Pas d&apos;enregistrement : le micro est bloqué dans votre navigateur.
+                  </p>
+                </div>
+              ) : null}
               <div className="sim-card">
                 <h3>Auto-évaluation</h3>
                 <p className="sim-muted">Cochez ce que vous avez vraiment fait.</p>
