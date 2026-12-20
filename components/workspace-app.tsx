@@ -2710,6 +2710,17 @@ export default function WorkspaceApp() {
                   </div>
                 </div>
               </section>
+              <div className="ch-marquee" aria-hidden="true">
+                <div className="ch-marquee-track">
+                  {[0, 1].map((copy) => (
+                    <div key={copy} style={{ display: "flex", gap: "inherit" }}>
+                      {["Tâche 1 · Entretien dirigé","Tâche 2 · Interaction","Tâche 3 · Point de vue","Simulateur d’examen","Vocabulaire","Grammaire","TCF Canada","Objectif CLB 7"].map((label) => (
+                        <span key={`${copy}-${label}`}>{label}</span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
               <section className="landing-intro-strip" id="approach">
                 <div>
                   <span className="landing-section-kicker">
