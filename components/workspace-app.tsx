@@ -429,6 +429,124 @@ function isTaskThreeAnswerVersion(label: string | undefined) {
   return Boolean(label) && !/plan|vocab/i.test(label ?? "");
 }
 
+/* ------------------------------------------------------------------ */
+/* Teaching colours for Task 3: role of each part of the speech,         */
+/* French connectors and subjunctive triggers.                           */
+/* ------------------------------------------------------------------ */
+type SpeechRole = "intro" | "argument" | "example" | "counter" | "conclusion";
+
+const speechRoleLabels: Record<SpeechRole, string> = {
+  intro: "Introduction",
+  argument: "Argument",
+  example: "Exemple",
+  counter: "Contre-argument",
+  conclusion: "Conclusion",
+};
+
+function speechRole(heading: string | undefined | null): SpeechRole | null {
+  if (!heading) return null;
+  const text = heading.toLocaleLowerCase("fr");
+  if (/conclu|pour finir|en somme|bref/.test(text)) return "conclusion";
+  if (/contre|cependant|toutefois|néanmoins|d['’]un autre côté|d['’]autre part|nuance/.test(text))
+    return "counter";
+  if (/exemple|expérience|anecdote/.test(text)) return "example";
+  if (/intro|thème|position/.test(text)) return "intro";
+  if (/argument|premi|deuxi|troisi|idée|raison|d['’]abord|ensuite|enfin/.test(text))
+    return "argument";
+  return null;
+}
+
+const frenchSubjunctiveTriggers = [
+  "il est primordial que",
+  "il est essentiel que",
+  "il est important que",
+  "il est nécessaire que",
+  "je ne pense pas que",
+  "je ne crois pas que",
+  "à condition que",
+  "il faut que",
+  "bien que",
+  "afin que",
+  "pour que",
+  "avant que",
+  "sans que",
+  "quoique",
+];
+
+const frenchConnectors = [
+  "pour être plus clair",
+  "plus précisément",
+  "pour expliquer",
+  "par conséquent",
+  "c'est pourquoi",
+  "d'un autre côté",
+  "d'une part",
+  "d'autre part",
+  "pour conclure",
+  "en conclusion",
+  "premièrement",
+  "deuxièmement",
+  "troisièmement",
+  "tout d'abord",
+  "par exemple",
+  "en revanche",
+  "néanmoins",
+  "toutefois",
+  "cependant",
+  "pourtant",
+  "en effet",
+  "de plus",
+  "en outre",
+  "en somme",
+  "finalement",
+  "ensuite",
+  "enfin",
+  "ainsi",
+  "donc",
+];
+
+const frenchHighlightPattern = new RegExp(
+  `(?<![\\p{L}])(${[...frenchSubjunctiveTriggers, ...frenchConnectors]
+    .map((phrase) => phrase.replace(/'/g, "['’]"))
+    .join("|")}|\\(subjonctif\\))(?![\\p{L}])`,
+  "giu",
+);
+
+/** Wraps French connectors and subjunctive triggers in coloured chips. */
+function highlightFrench(text: string): ReactNode {
+  if (!text) return text;
+  const parts = text.split(frenchHighlightPattern);
+  if (parts.length === 1) return text;
+  return parts.map((part, index) => {
+    if (index % 2 === 0) return part;
+    const lower = part.toLocaleLowerCase("fr").replace(/’/g, "'");
+    const isSubjunctive =
+      lower === "(subjonctif)" ||
+      frenchSubjunctiveTriggers.includes(lower);
+    return (
+      <mark
+        key={index}
+        className={isSubjunctive ? "fr-chip fr-subj" : "fr-chip fr-connector"}
+      >
+        {part}
+      </mark>
+    );
+  });
+}
+
+function FrenchHighlightLegend() {
+  return (
+    <div className="fr-legend" aria-hidden="true">
+      <span>
+        <mark className="fr-chip fr-connector">en effet</mark> Connector
+      </span>
+      <span>
+        <mark className="fr-chip fr-subj">bien que</mark> Subjunctive
+      </span>
+    </div>
+  );
+}
+
 function TaskThreeSectionContent({
   content,
   listenLanguage,
@@ -441,11 +559,16 @@ function TaskThreeSectionContent({
 
   return (
     <div className="oral-task3-content-flow">
-      {blocks.map((block, blockIndex) => (
+      {blocks.map((block, blockIndex) => {
+        const role = speechRole(block.heading);
+        return (
         <section
-          className="oral-task3-content-block"
+          className={`oral-task3-content-block${role ? ` role-${role}` : ""}`}
           key={`${block.heading ?? "content"}-${blockIndex}`}
         >
+          {role && (
+            <span className="speech-role-badge">{speechRoleLabels[role]}</span>
+          )}
           {block.heading && <h4>{block.heading}</h4>}
           <div className="oral-task3-content-entries">
             {block.entries.map((entry, entryIndex) =>
@@ -454,11 +577,11 @@ function TaskThreeSectionContent({
                   className={`oral-task3-content-point${!entry.label ? " is-plain" : /^\d+\.$/.test(entry.label) ? " is-numbered" : ""}`}
                   key={entryIndex}
                 >
-                  {entry.label && <b>{entry.label}</b>}
-                  <span>{entry.content}</span>
+                  {entry.label && <b>{highlightFrench(entry.label)}</b>}
+                  <span>{highlightFrench(entry.content)}</span>
                 </div>
               ) : (
-                <p key={entryIndex}>{entry.content}</p>
+                <p key={entryIndex}>{highlightFrench(entry.content)}</p>
               ),
             )}
           </div>
@@ -470,7 +593,8 @@ function TaskThreeSectionContent({
             />
           )}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1205,6 +1329,8 @@ const frenchUi: Record<string, string> = {
   USER: "APPRENANT",
   ADMIN: "ADMINISTRATEUR",
   "SUPER ADMIN": "SUPER ADMINISTRATEUR",
+  Connector: "Connecteur",
+  Subjunctive: "Subjonctif",
   "Start writing your answer here…": "Commencez à écrire votre réponse ici…",
   "Your current account role": "Le rôle actuel de votre compte",
   "Make room for": "Faites plus de",
@@ -4074,6 +4200,7 @@ export default function WorkspaceApp() {
                                                 />
                                               )}
                                           </div>
+                                          <FrenchHighlightLegend />
                                           {selectedSpeakingVersion?.sections.map(
                                             (section) => (
                                               <section

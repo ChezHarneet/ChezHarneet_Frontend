@@ -139,21 +139,34 @@ export function TaskOneAnswers({
     return (
       <ol className="task1-answers">
         {content.items.map((item, index) => (
-          <li className="task1-answer" key={item.question}>
-            <span className="scenario-question-number" aria-hidden="true">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-            <div>
-              <h4 lang="fr">{item.question}</h4>
-              <p lang="fr">{item.answer}</p>
-              {item.answer && (
-                <ListenButton
-                  text={item.answer}
-                  subject={item.question}
-                  language={language}
-                />
-              )}
+          <li className="task1-answer task1-chat" key={item.question}>
+            {/* Examiner's question: left bubble */}
+            <div className="chat-row chat-examiner">
+              <span className="chat-avatar" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="chat-bubble">
+                <small className="chat-who">Examinateur</small>
+                <h4 lang="fr">{item.question}</h4>
+              </div>
             </div>
+            {/* Model answer: right bubble */}
+            {item.answer && (
+              <div className="chat-row chat-you">
+                <div className="chat-bubble">
+                  <small className="chat-who">Vous</small>
+                  <p lang="fr">{item.answer}</p>
+                  <ListenButton
+                    text={item.answer}
+                    subject={item.question}
+                    language={language}
+                  />
+                </div>
+                <span className="chat-avatar chat-avatar-you" aria-hidden="true">
+                  V
+                </span>
+              </div>
+            )}
           </li>
         ))}
       </ol>
