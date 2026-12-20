@@ -65,7 +65,7 @@ const TASK_INFO: Record<
   t1: {
     name: "Tâche 1 · Entretien dirigé",
     short: "Entretien dirigé",
-    phases: [{ label: "À vous de parler", seconds: 120, kind: "speak" }],
+    phases: [{ label: "À vous de parler", seconds: 150, kind: "speak" }],
     tip: "Répondez directement, donnez une raison, puis un petit exemple personnel.",
     checks: [
       "J'ai répondu à chaque question avec au moins 3 phrases.",
@@ -79,7 +79,7 @@ const TASK_INFO: Record<
     short: "Interaction",
     phases: [
       { label: "Préparation", seconds: 120, kind: "prep" },
-      { label: "À vous de parler", seconds: 210, kind: "speak" },
+      { label: "À vous de parler", seconds: 230, kind: "speak" },
     ],
     tip: "Saluez, expliquez votre situation, posez une question à la fois et réagissez aux réponses.",
     checks: [
@@ -111,10 +111,10 @@ const MODES: Array<{
   accent: "blue" | "white" | "red" | "flag";
   icon: typeof UserRound;
 }> = [
-  { key: "t1", title: "Tâche 1", subtitle: "Entretien dirigé", time: "2 min", accent: "blue", icon: UserRound },
-  { key: "t2", title: "Tâche 2", subtitle: "Interaction", time: "2 min + 3 min 30", accent: "white", icon: MessageCircle },
+  { key: "t1", title: "Tâche 1", subtitle: "Entretien dirigé", time: "2 min 30", accent: "blue", icon: UserRound },
+  { key: "t2", title: "Tâche 2", subtitle: "Interaction", time: "2 min + 3 min 50", accent: "white", icon: MessageCircle },
   { key: "t3", title: "Tâche 3", subtitle: "Point de vue", time: "4 min 30", accent: "red", icon: Mic },
-  { key: "full", title: "Examen complet", subtitle: "Les 3 tâches à la suite", time: "≈ 12 min", accent: "flag", icon: Trophy },
+  { key: "full", title: "Examen complet", subtitle: "Les 3 tâches à la suite", time: "≈ 13 min", accent: "flag", icon: Trophy },
 ];
 
 /* ------------------------------------------------------------------ */
