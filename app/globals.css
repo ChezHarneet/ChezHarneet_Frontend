@@ -1040,3 +1040,28 @@ body,body *{font-family:'Open Sans',system-ui,sans-serif!important}
 .practise-topic-kicker{font-size:11px!important}
 .side-card h3{font-size:15px!important;font-weight:800!important}
 .oral-task3-sidebar{align-content:start}
+
+/* ---------- Grammar page: structured cards ---------- */
+.grammar-guide-row>summary{align-items:center}
+.grammar-guide-preview{display:block;color:#5a6676!important;font-size:13px!important;line-height:1.5}
+.grammar-guide-count{display:inline-block;margin-right:8px;padding:2px 9px;border-radius:999px;background:var(--c-sky-50);color:var(--c-blue);font:800 11.5px 'Nunito',sans-serif!important}
+.grammar-guide-row[open]>summary{background:var(--c-sky-50)!important;border-bottom:1px solid var(--c-line)}
+.grammar-guide-details{padding:20px 24px 22px!important;background:#fbfcfe!important;gap:16px!important}
+.grammar-guide-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grammar-guide-cards .task2-grammar-entry{background:#fff!important;border:1px solid var(--c-line)!important;border-radius:12px!important;box-shadow:none!important;padding:16px!important}
+.task2-grammar-entry-heading h4{color:var(--c-blue)!important;font-size:15px!important;font-weight:800!important}
+.task2-grammar-field-label{color:var(--c-muted)!important;font-size:10.5px!important;font-weight:800!important;letter-spacing:.8px}
+.task2-grammar-example{background:var(--c-sky-50)!important;border:0!important;border-left:3px solid var(--c-blue)!important;border-radius:8px!important}
+.task2-grammar-example p{font-size:14px!important;color:var(--c-navy)!important;line-height:1.6}
+.task2-grammar-purpose{background:#f3f8f4!important;border:0!important;border-radius:8px!important}
+.task2-grammar-purpose p{font-size:13px!important;color:#3d4756!important}
+.task2-grammar-purpose>svg{color:var(--t-green)!important}
+.grammar-guide-plain{white-space:pre-line;font-size:14px!important;line-height:1.75;color:#3d4756}
+.grammar-guide-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--c-line)}
+.grammar-guide-footer small{color:var(--c-muted);font-size:12.5px}
+@media (max-width:900px){
+  .grammar-guide-cards{grid-template-columns:1fr}
+  .grammar-guide-details{padding:16px!important}
+  .grammar-guide-row>summary{grid-template-columns:52px minmax(0,1fr) 20px!important}
+  .grammar-guide-preview{grid-column:2;border-left:0!important;padding-left:0!important}
+}
