@@ -1158,6 +1158,7 @@ const frenchUi: Record<string, string> = {
   USER: "APPRENANT",
   ADMIN: "ADMINISTRATEUR",
   "SUPER ADMIN": "SUPER ADMINISTRATEUR",
+  "Start writing your answer here…": "Commencez à écrire votre réponse ici…",
   "Your current account role": "Le rôle actuel de votre compte",
   "Make room for": "Faites plus de",
   "more progress.": "progrès.",
@@ -1166,6 +1167,9 @@ const frenchUi: Record<string, string> = {
     "Utilisez votre adresse e-mail pour vous connecter ou créer un compte avec un code à usage unique.",
 };
 function removeDecorativeSeparatorLines(text: string) {
+  // Only touch text that really contains a separator line such as "-----".
+  // Plain strings keep their spaces, so "Bonjour, " + name stays "Bonjour, Harneet".
+  if (!/[-–—_=]{3,}/.test(text)) return text;
   return text
     .split(/\r?\n/)
     .filter((line) => !/^\s*[-–—_=]{3,}\s*$/.test(line))
@@ -1207,7 +1211,7 @@ function translateUi(node: ReactNode, language: UiLanguage): ReactNode {
     const localizedProps: Record<string, unknown> = {};
     for (const key of ["placeholder", "title", "aria-label", "alt"]) {
       const value = props[key];
-      if (typeof value === "string")
+      if (language === "fr" && typeof value === "string")
         localizedProps[key] =
           frenchUi[value] ?? value.replace(/^Open /, "Ouvrir ");
     }
@@ -2063,6 +2067,16 @@ export default function WorkspaceApp() {
     ["vocabulary", "Vocabulary", BookOpen],
     ["grammar", "Grammar", Sparkles],
   ];
+  // A topic opened from Speaking/Writing is shown on the /practice route.
+  // Keep the section the student came from highlighted in the menu.
+  const inTopicView = page === "practice" && Boolean(activeTopic);
+  const topicSection: Page =
+    activeTask?.format?.startsWith("WRITING") ||
+    activeTopic.includes("message") ||
+    activeTopic.toLowerCase().includes("writing")
+      ? "writing"
+      : "speaking";
+  const navPage: Page = inTopicView ? topicSection : page;
   const go = (p: Page) => {
     router.push(p === "landing" ? "/" : `/${p}`);
     setSidebar(false);
@@ -2372,7 +2386,7 @@ export default function WorkspaceApp() {
             {navItems.map(([p, label, Icon]) => (
               <button
                 key={p}
-                className={`nav-link ${page === p ? "active" : ""}`}
+                className={`nav-link ${navPage === p ? "active" : ""}`}
                 title={label}
                 onClick={() => go(p as Page)}
               >
@@ -2389,7 +2403,7 @@ export default function WorkspaceApp() {
           <div className="sidebar-divider" />
           <div className="workspace-label">YOUR TOOLS</div>
           <button
-            className={`nav-link ${page === "practice" ? "active" : ""}`}
+            className={`nav-link ${navPage === "practice" ? "active" : ""}`}
             title="Practice room"
             onClick={() => {
               setActiveTopic("");
@@ -2538,13 +2552,23 @@ export default function WorkspaceApp() {
             <div className="breadcrumb">
               <span>Workspace</span>
               <ChevronRight size={14} />
-              <b>
-                {page === "dashboard"
-                  ? "Overview"
-                  : page === "practice"
-                    ? "Practice room"
-                    : page[0].toUpperCase() + page.slice(1)}
-              </b>
+              {inTopicView ? (
+                <>
+                  <span>
+                    {topicSection === "writing" ? "Writing" : "Speaking"}
+                  </span>
+                  <ChevronRight size={14} />
+                  <b className="breadcrumb-topic">{activeTopic}</b>
+                </>
+              ) : (
+                <b>
+                  {page === "dashboard"
+                    ? "Overview"
+                    : page === "practice"
+                      ? "Practice room"
+                      : page[0].toUpperCase() + page.slice(1)}
+                </b>
+              )}
             </div>
             <div className="top-actions">
               <LanguageSwitcher
@@ -4784,7 +4808,7 @@ export default function WorkspaceApp() {
                                 setAnswer(e.target.value);
                                 setSubmitted(false);
                               }}
-                              placeholder="Commencez à écrire votre réponse ici…"
+                              placeholder="Start writing your answer here…"
                               rows={9}
                             />
                             <div className="editor-footer">
