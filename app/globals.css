@@ -537,3 +537,21 @@
 @media (prefers-reduced-motion:reduce){.sim-confetti{display:none}.sim-timer.is-urgent .sim-phase{animation:none}.sim-mode,.sim-primary,.sim-ring-bar{transition:none}}
 @media (max-width:1100px){.sim-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.sim-grid,.sim-review{grid-template-columns:1fr}}
 @media (max-width:640px){.sim-hero{grid-template-columns:1fr;padding:28px 22px}.sim-stats>div{min-width:0;flex:1}.sim-modes,.sim-how{grid-template-columns:1fr}.sim-card{padding:20px}.sim-steps span{display:none}.sim-ring-time strong{font-size:44px}}
+
+/* Exam simulator: voice recording */
+.sim-rec-toggle{border:1px solid #e1e7f2;background:#fff;color:#3a4766;border-radius:12px;padding:11px 14px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.sim-rec-toggle.is-on{border-color:rgba(226,38,59,.35);background:var(--fr-red-soft,#fdecee);color:#b01c2e}
+.sim-rec-note{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;font-size:12px;line-height:1.55;color:#6b7690}
+.sim-rec-note svg{flex:none;margin-top:2px}
+.sim-rec-live{display:inline-flex;align-items:center;gap:7px;margin-top:8px;padding:5px 11px;border-radius:999px;background:var(--fr-red-soft,#fdecee);color:#b01c2e;font-size:12px;font-weight:800}
+.sim-rec-live i{width:8px;height:8px;border-radius:50%;background:var(--fr-red,#e2263b);animation:sim-rec-pulse 1.2s ease-in-out infinite}
+.sim-rec-live.is-paused i{animation:none;opacity:.45}
+@keyframes sim-rec-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+.sim-recording{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px;border-left:4px solid var(--fr-red,#e2263b)}
+.sim-recording.is-empty{border-left-color:#c9d2e3}
+.sim-recording.is-empty p{display:flex;align-items:center;gap:8px;margin:0}
+.sim-recording-head{display:flex;gap:12px;align-items:flex-start;flex:1 1 320px}
+.sim-recording-icon{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--fr-red-soft,#fdecee);color:#b01c2e}
+.sim-audio{flex:1 1 280px;min-width:240px;height:40px}
+.sim-recording .sim-ghost{text-decoration:none}
+@media (prefers-reduced-motion:reduce){.sim-rec-live i{animation:none}}
