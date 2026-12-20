@@ -1268,3 +1268,8 @@ body{
   .oral-page-heading,.page-intro,.grammar-guide-heading{padding:20px;border-radius:20px}
 }
 
+
+/* Phase 1: breadcrumb inside a topic */
+.breadcrumb{min-width:0}
+.breadcrumb-topic{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.breadcrumb>span:first-child,.breadcrumb>svg:first-of-type{display:none}.breadcrumb-topic{max-width:42vw}}
