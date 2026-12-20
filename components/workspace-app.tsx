@@ -547,6 +547,88 @@ function FrenchHighlightLegend() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Vocabulary colour by grammatical gender (only when it is certain).    */
+/* ------------------------------------------------------------------ */
+type VocabKind = "m" | "f" | "pl" | "verb";
+
+function vocabKind(term: string, meaning?: string | null): VocabKind | null {
+  const text = term.trim().toLocaleLowerCase("fr");
+  // "un chien / un chat": every option must agree, otherwise stay neutral.
+  const options = text.split("/").map((part) => part.trim()).filter(Boolean);
+  const kindOf = (option: string): VocabKind | null => {
+    if (/^(le|un)\s/.test(option)) return "m";
+    if (/^(la|une)\s/.test(option)) return "f";
+    if (/^(les|des)\s/.test(option)) return "pl";
+    return null;
+  };
+  const kinds = options.map(kindOf);
+  if (kinds.length && kinds.every((kind) => kind && kind === kinds[0]))
+    return kinds[0];
+  // Verbs: the English meaning starts with "to …" (e.g. louer → "to rent").
+  if (!kinds.some(Boolean) && meaning && /^\s*to\s+\p{L}/iu.test(meaning))
+    return "verb";
+  return null;
+}
+
+function TopicStatus({ done, started }: { done: boolean; started: boolean }) {
+  if (done)
+    return (
+      <span className="topic-status is-done" title="Completed" aria-label="Completed">
+        <Check size={12} strokeWidth={3} />
+      </span>
+    );
+  if (started)
+    return <span className="topic-status is-started" title="Started" aria-label="Started" />;
+  return null;
+}
+
+const simulatorTimes = {
+  t1: "2 min 30",
+  t2: "2 min + 3 min 50",
+  t3: "4 min 30",
+} as const;
+
+/** Sticky call to action on topic pages: practise this topic in exam conditions. */
+function PractiseTopicBox({
+  task,
+  title,
+  onStart,
+}: {
+  task: "t1" | "t2" | "t3";
+  title: string;
+  onStart: () => void;
+}) {
+  return (
+    <div className={`practise-topic-box is-${task}`}>
+      <span className="practise-topic-kicker">
+        <Mic size={14} /> Exam conditions
+      </span>
+      <b className="practise-topic-title" lang="fr">
+        {title}
+      </b>
+      <span className="practise-topic-time">
+        <Clock3 size={14} /> {simulatorTimes[task]}
+      </span>
+      <p>Timer + voice recording, just like exam day.</p>
+      <button type="button" className="practise-topic-btn" onClick={onStart}>
+        <Mic size={16} /> Practise this topic now
+      </button>
+    </div>
+  );
+}
+
+function VocabLegend() {
+  return (
+    <div className="vocab-legend" aria-hidden="true">
+      <span className="g-m">le / un · masculine</span>
+      <span className="g-f">la / une · feminine</span>
+      <span className="g-pl">les / des · plural</span>
+      <span className="g-verb">verb</span>
+    </div>
+  );
+}
+
 function TaskThreeSectionContent({
   content,
   listenLanguage,
@@ -561,12 +643,19 @@ function TaskThreeSectionContent({
     <div className="oral-task3-content-flow">
       {blocks.map((block, blockIndex) => {
         const role = speechRole(block.heading);
+        // Show the role label only when the heading does not already say it.
+        const showRoleBadge = Boolean(
+          role &&
+            !(block.heading ?? "")
+              .toLocaleLowerCase("fr")
+              .includes(speechRoleLabels[role].toLocaleLowerCase("fr").slice(0, 6)),
+        );
         return (
         <section
-          className={`oral-task3-content-block${role ? ` role-${role}` : ""}`}
+          className={`oral-task3-content-block${role ? ` role-${role}` : ""}${showRoleBadge ? " has-role-badge" : ""}`}
           key={`${block.heading ?? "content"}-${blockIndex}`}
         >
-          {role && (
+          {role && showRoleBadge && (
             <span className="speech-role-badge">{speechRoleLabels[role]}</span>
           )}
           {block.heading && <h4>{block.heading}</h4>}
@@ -1330,6 +1419,15 @@ const frenchUi: Record<string, string> = {
   ADMIN: "ADMINISTRATEUR",
   "SUPER ADMIN": "SUPER ADMINISTRATEUR",
   Connector: "Connecteur",
+  "le / un · masculine": "le / un · masculin",
+  "la / une · feminine": "la / une · féminin",
+  "les / des · plural": "les / des · pluriel",
+  verb: "verbe",
+  "Practise this topic now": "M’entraîner sur ce sujet",
+  "Exam conditions": "Conditions d’examen",
+  "Timer + voice recording, just like exam day.":
+    "Chronomètre + enregistrement de la voix, comme le jour de l’examen.",
+  Started: "Commencé",
   Subjunctive: "Subjonctif",
   "Start writing your answer here…": "Commencez à écrire votre réponse ici…",
   "Your current account role": "Le rôle actuel de votre compte",
@@ -1699,6 +1797,37 @@ export default function WorkspaceApp() {
   const [contentLoading, setContentLoading] = useState(true);
   const [contentError, setContentError] = useState("");
   const [saved, setSaved] = useState<string[]>([]);
+  // Topics the student has opened on this device ("started").
+  const [openedTopicIds, setOpenedTopicIds] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("chez-opened-topics") ?? "[]",
+      );
+      if (Array.isArray(stored)) setOpenedTopicIds(stored.map(String));
+    } catch {
+      /* storage not available */
+    }
+  }, []);
+  const markTopicOpened = (id: string) => {
+    if (!id) return;
+    setOpenedTopicIds((previous) => {
+      if (previous.includes(id)) return previous;
+      const next = [...previous, id].slice(-500);
+      try {
+        window.localStorage.setItem("chez-opened-topics", JSON.stringify(next));
+      } catch {
+        /* storage not available */
+      }
+      return next;
+    });
+  };
+  // Opens the exam simulator with one specific topic already chosen.
+  // (Declared before use below; see openSimulatorOn.)
+  const [simulatorPreset, setSimulatorPreset] = useState<{
+    task: "t1" | "t2" | "t3";
+    title: string;
+  } | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState<"sidebar" | "header">(
     "sidebar",
@@ -2114,18 +2243,6 @@ export default function WorkspaceApp() {
     oralExpressionTasks.find(
       (task) => task.type === selectedSpeakingTaskType,
     ) ?? oralExpressionTasks[1];
-  const activeSpeakingTask: CourseTask & { skill: string } = speakingTasks.find(
-    (task) => task.type === selectedSpeakingTaskSpec.type,
-  ) ?? {
-    type: selectedSpeakingTaskSpec.type,
-    format: selectedSpeakingTaskSpec.format,
-    title: selectedSpeakingTaskSpec.title,
-    description: selectedSpeakingTaskSpec.description,
-    instructions: null,
-    durationMinutes: selectedSpeakingTaskSpec.durationMinutes,
-    questionCount: null,
-    skill: "SPEAKING",
-  };
   const writingTasks = tasks.filter((task) => task.skill === "WRITING");
   const activeTopicRecord =
     topics.find((topic) => topic.id === activeTopicId) ?? null;
@@ -2277,11 +2394,18 @@ export default function WorkspaceApp() {
     setAnswer("");
     go("practice");
   };
+  const openSimulatorOn = (task: "t1" | "t2" | "t3", title: string) => {
+    setSimulatorPreset({ task, title });
+    setActiveTopic("");
+    setActiveTopicId("");
+    go("practice");
+  };
   const startTopic = (topic: LearnerTopic) => {
     if (!sessionEmail && !previewSpeakingTopicIds.has(topic.id)) {
       openSignIn();
       return;
     }
+    markTopicOpened(topic.id);
     setActiveTopic(topic.title);
     setActiveTopicId(topic.id);
     setTaskTwoPracticeTab("guide");
@@ -3751,6 +3875,10 @@ export default function WorkspaceApp() {
                                   key={topic.id}
                                   onClick={() => startTopic(topic)}
                                 >
+                                  <TopicStatus
+                                    done={completedTopicIds.has(topic.id)}
+                                    started={openedTopicIds.includes(topic.id)}
+                                  />
                                   <span
                                     className={`oral-task3-card-icon tone-${taskOneTopicTone(topic.slug)}`}
                                   >
@@ -3850,6 +3978,10 @@ export default function WorkspaceApp() {
                                           startTopic(topic);
                                         }}
                                       >
+                                        <TopicStatus
+                                          done={completedTopicIds.has(topic.id)}
+                                          started={openedTopicIds.includes(topic.id)}
+                                        />
                                         <span className={`oral-task3-card-icon tone-${taskTwoCategoryTone(category.slug)}`}>
                                           <CategoryIcon size={22} />
                                         </span>
@@ -4026,13 +4158,13 @@ export default function WorkspaceApp() {
                                         version.versionLabel
                                           .toLowerCase()
                                           .includes("clb 7"),
-                                    ) && <span>CLB 7</span>}
+                                    ) && <span className="clb-badge clb-7">CLB 7</span>}
                                     {selectedSpeakingEssay.versions.some(
                                       (version) =>
                                         version.versionLabel
                                           .toLowerCase()
                                           .includes("clb 5"),
-                                    ) && <span>CLB 5–6</span>}
+                                    ) && <span className="clb-badge clb-56">CLB 5–6</span>}
                                     <span>
                                       <Clock3 size={14} /> 4 min 30
                                     </span>
@@ -4072,7 +4204,9 @@ export default function WorkspaceApp() {
                                 <button
                                   type="button"
                                   className="oral-task3-practice"
-                                  onClick={() => startTask(activeSpeakingTask)}
+                                  onClick={() =>
+                                    openSimulatorOn("t3", selectedSpeakingEssay.title)
+                                  }
                                 >
                                   <Play size={15} /> Practise speaking
                                 </button>
@@ -4153,9 +4287,16 @@ export default function WorkspaceApp() {
                                               {selectedSpeakingVocabulary.length} terms
                                             </span>
                                           </div>
+                                          <VocabLegend />
                                           <div className="topic-vocab-grid">
                                             {selectedSpeakingVocabulary.map((entry) => (
-                                              <article className="topic-vocab-item" key={entry.id}>
+                                              <article
+                                                className={`topic-vocab-item${(() => {
+                                                  const kind = vocabKind(entry.frenchTerm, entry.englishMeaning);
+                                                  return kind ? ` g-${kind}` : "";
+                                                })()}`}
+                                                key={entry.id}
+                                              >
                                                 <button
                                                   type="button"
                                                   className="topic-vocab-term"
@@ -4297,6 +4438,13 @@ export default function WorkspaceApp() {
                                   )}
                                 </div>
                                 <aside className="oral-task3-sidebar">
+                                  <PractiseTopicBox
+                                    task="t3"
+                                    title={selectedSpeakingEssay.title}
+                                    onStart={() =>
+                                      openSimulatorOn("t3", selectedSpeakingEssay.title)
+                                    }
+                                  />
                                   <section>
                                     <h3>
                                       <Sparkles size={16} /> Quick overview
@@ -4478,6 +4626,7 @@ export default function WorkspaceApp() {
                                                 openSignIn();
                                                 return;
                                               }
+                                              markTopicOpened(essay.id);
                                               setSelectedSpeakingEssayId(
                                                 essay.id,
                                               );
@@ -4498,6 +4647,10 @@ export default function WorkspaceApp() {
                                               );
                                             }}
                                           >
+                                            <TopicStatus
+                                              done={false}
+                                              started={openedTopicIds.includes(essay.id)}
+                                            />
                                             <span
                                               className={`oral-task3-card-icon tone-${taskThreeThemeTones[theme.slug] ?? "blue"}`}
                                             >
@@ -4512,7 +4665,12 @@ export default function WorkspaceApp() {
                                               </b>
                                               <span>
                                                 {!openTaskThreeTheme && <i>{theme.name}</i>}
-                                                {levels && <i>{levels}</i>}
+                                                {levels.includes("CLB 7") && (
+                                                  <i className="clb-badge clb-7">CLB 7</i>
+                                                )}
+                                                {levels.includes("5–6") && (
+                                                  <i className="clb-badge clb-56">CLB 5–6</i>
+                                                )}
                                               </span>
                                             </span>
                                             {isLocked ? (
@@ -4743,6 +4901,7 @@ export default function WorkspaceApp() {
                     />
                     <span>{filteredVocab.length} phrases</span>
                   </div>
+                  <VocabLegend />
                   <div className="vocab-list">
                     {filteredVocabGroups.map((group) => (
                       <section
@@ -4751,7 +4910,13 @@ export default function WorkspaceApp() {
                       >
                         <h2>{group[0].topic.title}</h2>
                         {group.map((v, i) => (
-                          <article className="vocab-card" key={v.id}>
+                          <article
+                            className={`vocab-card${(() => {
+                              const kind = vocabKind(v.term, v.meaning);
+                              return kind ? ` g-${kind}` : "";
+                            })()}`}
+                            key={v.id}
+                          >
                             <div className="vocab-number">
                               {String(i + 1).padStart(2, "0")}
                             </div>
@@ -4909,6 +5074,8 @@ export default function WorkspaceApp() {
                     loading={contentLoading}
                     signedIn={Boolean(sessionEmail)}
                     onSignIn={openSignIn}
+                    preset={simulatorPreset}
+                    onPresetUsed={() => setSimulatorPreset(null)}
                   />
                 ) : (
                   <>
@@ -5227,11 +5394,15 @@ export default function WorkspaceApp() {
                                 {activeTopicVocabulary.length} terms
                               </span>
                             </div>
+                            <VocabLegend />
                             {activeTopicVocabulary.length ? (
                               <div className="topic-vocab-grid">
                                 {activeTopicVocabulary.map((entry) => (
                                   <article
-                                    className="topic-vocab-item"
+                                    className={`topic-vocab-item${(() => {
+                                      const kind = vocabKind(entry.term, entry.meaning);
+                                      return kind ? ` g-${kind}` : "";
+                                    })()}`}
                                     key={entry.id}
                                   >
                                     <button
@@ -5373,6 +5544,20 @@ export default function WorkspaceApp() {
                           )}
                       </section>
                       <aside className="practice-side">
+                        {topicSection === "speaking" &&
+                          (activeTask?.type === "TASK1" ||
+                            activeTask?.type === "TASK2") && (
+                            <PractiseTopicBox
+                              task={activeTask.type === "TASK1" ? "t1" : "t2"}
+                              title={activeTopic}
+                              onStart={() =>
+                                openSimulatorOn(
+                                  activeTask.type === "TASK1" ? "t1" : "t2",
+                                  activeTopic,
+                                )
+                              }
+                            />
+                          )}
                         <div className="side-card">
                           <div className="side-card-icon">
                             <Target size={18} />

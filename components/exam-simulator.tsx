@@ -238,12 +238,12 @@ function useDecks(content: SimContent | null) {
     const t1Topics = uniqueByTitle(
       tasks.filter((t) => t.type === "TASK1").flatMap((t) => t.themes.flatMap((th) => th.topics)),
     );
-    const t1Pool: Array<{ question: string; answer: string }> = [];
+    const t1Pool: Array<{ question: string; answer: string; topic: string }> = [];
     for (const topic of t1Topics) {
       const answers = taskOneAnswers(topic.modelAnswer);
       for (const question of numberedLines(topic.question)) {
         if (/présenter/i.test(question)) continue;
-        t1Pool.push({ question, answer: answers.get(question) ?? "" });
+        t1Pool.push({ question, answer: answers.get(question) ?? "", topic: topic.title });
       }
     }
     const t2Topics = uniqueByTitle(
@@ -254,9 +254,17 @@ function useDecks(content: SimContent | null) {
   }, [content]);
 }
 
-function drawFor(task: TaskKey, decks: ReturnType<typeof useDecks>): Draw | null {
+/** Picks a topic for a task. With `preferTitle`, that exact topic is used when it exists. */
+function drawFor(
+  task: TaskKey,
+  decks: ReturnType<typeof useDecks>,
+  preferTitle?: string,
+): Draw | null {
+  const same = (title: string) =>
+    Boolean(preferTitle) && title.trim().toLowerCase() === preferTitle!.trim().toLowerCase();
   if (task === "t1") {
-    const chosen = shuffle(decks.t1Pool).slice(0, 4);
+    const fromTopic = decks.t1Pool.filter((item) => same(item.topic));
+    const chosen = (fromTopic.length ? fromTopic : shuffle(decks.t1Pool)).slice(0, 4);
     if (!chosen.length) return null;
     return {
       task,
@@ -266,7 +274,7 @@ function drawFor(task: TaskKey, decks: ReturnType<typeof useDecks>): Draw | null
     };
   }
   if (task === "t2") {
-    const topic = pick(decks.t2Topics);
+    const topic = decks.t2Topics.find((item) => same(item.title)) ?? pick(decks.t2Topics);
     if (!topic) return null;
     return {
       task,
@@ -275,7 +283,7 @@ function drawFor(task: TaskKey, decks: ReturnType<typeof useDecks>): Draw | null
       model: topic.question ?? "",
     };
   }
-  const essay = pick(decks.t3Essays);
+  const essay = decks.t3Essays.find((item) => same(item.title)) ?? pick(decks.t3Essays);
   if (!essay) return null;
   const version =
     essay.versions.find((v) => /clb\s*7/i.test(v.versionLabel)) ?? essay.versions[0];
@@ -485,11 +493,16 @@ export function ExamSimulator({
   loading,
   signedIn,
   onSignIn,
+  preset = null,
+  onPresetUsed,
 }: {
   content: SimContent | null;
   loading: boolean;
   signedIn: boolean;
   onSignIn: () => void;
+  /** Opens the simulator on one specific topic (from a topic page). */
+  preset?: { task: TaskKey; title: string } | null;
+  onPresetUsed?: () => void;
 }) {
   const decks = useDecks(content);
   const [mode, setMode] = useState<Mode>("t2");
@@ -575,6 +588,24 @@ export function ExamSimulator({
     setRemaining(seconds);
     setPaused(false);
   }, []);
+
+  // Start straight on the topic chosen from a topic page.
+  const decksReady =
+    decks.t1Pool.length + decks.t2Topics.length + decks.t3Essays.length > 0;
+  useEffect(() => {
+    if (!preset || !decksReady) return;
+    const first = drawFor(preset.task, decks, preset.title);
+    onPresetUsed?.();
+    if (!first) return;
+    setMode(preset.task);
+    setQueue([preset.task]);
+    setStep(0);
+    setDraw(first);
+    setChecks({});
+    clearRecordings();
+    setStage("ready");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [preset, decksReady, decks, onPresetUsed, clearRecordings]);
 
   const begin = (selected: Mode) => {
     const nextQueue: TaskKey[] = selected === "full" ? ["t1", "t2", "t3"] : [selected];
