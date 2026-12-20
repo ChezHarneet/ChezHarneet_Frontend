@@ -808,7 +808,7 @@ const frenchUi: Record<string, string> = {
   "A little progress adds up": "Chaque progrès compte",
   "UP NEXT · SPEAKING": "À SUIVRE · EXPRESSION ORALE",
   "Ask the right questions": "Poser les bonnes questions",
-  "Guided role-play · 10 minutes": "Jeu de rôle guidé · 10 minutes",
+  "Guided role-play · 3 min 50": "Jeu de rôle guidé · 3 min 50",
   "Ready when you are": "Prêt quand vous l'êtes",
   "Practice your way": "Apprenez à votre façon",
   "No perfect French required": "Pas besoin d'un français parfait",
@@ -2691,7 +2691,7 @@ export default function WorkspaceApp() {
                       <span>
                         <small>UP NEXT · SPEAKING</small>
                         <b>Ask the right questions</b>
-                        <small>Guided role-play · 10 minutes</small>
+                        <small>Guided role-play · 3 min 50</small>
                       </span>
                       <ArrowRight size={17} />
                     </div>
@@ -3817,7 +3817,7 @@ export default function WorkspaceApp() {
                                           .includes("clb 5"),
                                     ) && <span>CLB 5–6</span>}
                                     <span>
-                                      <Clock3 size={14} /> 2–3 minutes
+                                      <Clock3 size={14} /> 4 min 30
                                     </span>
                                   </div>
                                 </div>
@@ -4105,7 +4105,7 @@ export default function WorkspaceApp() {
                                       </div>
                                       <div>
                                         <dt>Duration</dt>
-                                        <dd>2–3 minutes</dd>
+                                        <dd>4 min 30</dd>
                                       </div>
                                       <div>
                                         <dt>Topic</dt>
