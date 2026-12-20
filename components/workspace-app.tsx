@@ -1419,6 +1419,7 @@ const frenchUi: Record<string, string> = {
   ADMIN: "ADMINISTRATEUR",
   "SUPER ADMIN": "SUPER ADMINISTRATEUR",
   Connector: "Connecteur",
+  structures: "structures",
   "le / un · masculine": "le / un · masculin",
   "la / une · feminine": "la / une · féminin",
   "les / des · plural": "les / des · pluriel",
@@ -1635,6 +1636,22 @@ function parseTaskTwoGrammarGuide(text: string): TaskTwoGrammarGuideRow[] {
       ? [{ structure, example, purpose }]
       : [];
   });
+}
+/**
+ * Grammar notes were pasted from PDF tables. Keep only the grammar table:
+ * drop page footers, the exam criteria and extra reference tables.
+ */
+function cleanGrammarText(text: string) {
+  return text
+    .replace(/Structure\s+Example\s+from the topic\s+Purpose/gi, "Structure Example Purpose")
+    .split(/\n\s*(?:Exam criteri(?:on|a)\b|Page\s+\d+\s*[—–-]|Important\s+[A-ZÀ-ÿ])/i, 1)[0]
+    .replace(/Page\s+\d+\s*[—–-]\s*Exam Criteria/gi, "")
+    .trim();
+}
+/** Structure / example / purpose rows for the Grammar page and topic pages. */
+function grammarGuideRows(text: string | null | undefined) {
+  if (!text) return [];
+  return parseTaskTwoGrammarGuide(cleanGrammarText(text));
 }
 function topicVocabularyFromText(topic: LearnerTopic) {
   const section = referenceSection(
@@ -2267,7 +2284,7 @@ export default function WorkspaceApp() {
           /Exam criterion/i,
         )
       : "";
-  const activeTaskTwoGrammarRows = parseTaskTwoGrammarGuide(
+  const activeTaskTwoGrammarRows = grammarGuideRows(
     activeTopicGrammarFallback,
   );
   const taskTwoGrammarItemCount =
@@ -4966,9 +4983,10 @@ export default function WorkspaceApp() {
                     </header>
                     <div className="grammar-guide-list">
                       {grammarNotes.map((g, i) => {
-                        const grammarRows = g.explanation
-                          ? parseSeparatedGrammar(g.explanation)
-                          : null;
+                        const grammarRows = grammarGuideRows(g.explanation);
+                        const cleanedText = g.explanation
+                          ? cleanGrammarText(g.explanation)
+                          : "";
                         return (
                         <details className="grammar-guide-row" key={g.id}>
                           <summary>
@@ -4980,13 +4998,20 @@ export default function WorkspaceApp() {
                             </span>
                             <strong>{g.rule}</strong>
                             <span className="grammar-guide-preview">
-                              {grammarRows
-                                ?.map((row) => row.structure)
-                                .join(" · ") ||
-                                [g.example, g.explanation]
-                                  .filter(Boolean)
-                                  .join(" · ") ||
-                                g.topic.title}
+                              {grammarRows.length ? (
+                                <>
+                                  <b className="grammar-guide-count">
+                                    {grammarRows.length} structures
+                                  </b>
+                                  {grammarRows
+                                    .slice(0, 3)
+                                    .map((row) => row.structure)
+                                    .join(" · ")}
+                                  {grammarRows.length > 3 ? " …" : ""}
+                                </>
+                              ) : (
+                                g.example || g.topic.title
+                              )}
                             </span>
                             <ChevronRight
                               className="grammar-guide-chevron"
@@ -4998,41 +5023,69 @@ export default function WorkspaceApp() {
                             {g.example && (
                               <div>
                                 <span>EXAMPLE</span>
-                                <p>{g.example}</p>
+                                <p lang="fr">{g.example}</p>
                               </div>
                             )}
-                            {g.explanation && (
-                              <div>
-                                <span>EXPLANATION</span>
-                                {grammarRows?.length ? (
-                                  <dl className="task1-grammar-rows">
-                                    {grammarRows.map((row) => (
-                                      <div key={`${row.structure}-${row.example}`}>
-                                        <dt>{row.structure}</dt>
-                                        <dd>
-                                          {row.example}
-                                          {row.purpose && (
-                                            <small>{row.purpose}</small>
-                                          )}
-                                        </dd>
+                            {grammarRows.length ? (
+                              <div className="task2-grammar-list grammar-guide-cards">
+                                {grammarRows.map((row, index) => (
+                                  <article
+                                    className="task2-grammar-entry"
+                                    key={`${row.structure}-${index}`}
+                                  >
+                                    <header className="task2-grammar-entry-heading">
+                                      <span className="task2-grammar-entry-number">
+                                        {String(index + 1).padStart(2, "0")}
+                                      </span>
+                                      <div>
+                                        <span className="task2-grammar-field-label">
+                                          STRUCTURE
+                                        </span>
+                                        <h4 lang="fr">{row.structure}</h4>
                                       </div>
-                                    ))}
-                                  </dl>
-                                ) : (
-                                  <p>{g.explanation}</p>
-                                )}
+                                    </header>
+                                    <div className="task2-grammar-example">
+                                      <span className="task2-grammar-field-label">
+                                        EXAMPLE
+                                      </span>
+                                      <p lang="fr">{row.example}</p>
+                                    </div>
+                                    {row.purpose && (
+                                      <div className="task2-grammar-purpose">
+                                        <Sparkles size={16} aria-hidden="true" />
+                                        <div>
+                                          <span className="task2-grammar-field-label">
+                                            PURPOSE
+                                          </span>
+                                          <p>{row.purpose}</p>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </article>
+                                ))}
                               </div>
+                            ) : (
+                              cleanedText && (
+                                <div>
+                                  <span>EXPLANATION</span>
+                                  <p className="grammar-guide-plain" lang="fr">
+                                    {cleanedText}
+                                  </p>
+                                </div>
+                              )
                             )}
-                            <small>{g.topic.title}</small>
-                            <button
-                              className="task-action"
-                              onClick={() => {
-                                setQuery(g.topic.title);
-                                go("vocabulary");
-                              }}
-                            >
-                              Explore examples <ArrowRight size={15} />
-                            </button>
+                            <div className="grammar-guide-footer">
+                              <small>{g.topic.title}</small>
+                              <button
+                                className="task-action"
+                                onClick={() => {
+                                  setQuery(g.topic.title);
+                                  go("vocabulary");
+                                }}
+                              >
+                                Explore examples <ArrowRight size={15} />
+                              </button>
+                            </div>
                           </div>
                         </details>
                         );
