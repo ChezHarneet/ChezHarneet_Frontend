@@ -1065,3 +1065,46 @@ body,body *{font-family:'Open Sans',system-ui,sans-serif!important}
   .grammar-guide-row>summary{grid-template-columns:52px minmax(0,1fr) 20px!important}
   .grammar-guide-preview{grid-column:2;border-left:0!important;padding-left:0!important}
 }
+
+/* ==== Writing simulator + Oral/Écrit switch ==== */
+.sim-switch{display:inline-flex;width:fit-content;justify-self:start;gap:4px;padding:4px;margin:0 0 18px;border-radius:999px;background:var(--c-band);border:1px solid var(--c-line)}
+.sim-switch button{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:999px;border:0;background:transparent;color:var(--c-navy);font-family:'Nunito',sans-serif!important;font-weight:800;font-size:15px;cursor:pointer;transition:background .2s,color .2s}
+.sim-switch button.is-active{background:var(--c-blue);color:#fff;box-shadow:0 4px 12px #0055a433}
+.sim-switch button:not(.is-active):hover{background:#fff}
+.writing-sim-btn{margin-left:10px;background:#fff!important;color:var(--c-blue)!important;border:1.5px solid #fff!important}
+.wsim-note{margin:18px 0 0;padding:14px 18px;border-radius:14px;background:var(--c-sky-50);color:var(--c-text);font-size:14px;line-height:1.55}
+.wsim-note.is-alert{background:#fff4e5;color:#8a4b00;font-weight:700;margin:0 0 16px}
+.wsim-tabs{display:flex;gap:8px;list-style:none;margin:0;padding:0}
+.wsim-tabs button{display:grid;gap:2px;padding:8px 16px;border-radius:12px;border:1.5px solid var(--c-line);background:#fff;color:var(--c-navy);font-weight:800;font-size:14px;cursor:pointer;text-align:center}
+.wsim-tabs button small{font-size:12px;font-weight:600;color:var(--c-text)}
+.wsim-tabs button.is-active{border-color:var(--c-blue);background:var(--c-sky-50)}
+.wsim-tabs button.is-ok small{color:#1d7a46}.wsim-tabs button.is-long small{color:#c62828}
+.wsim-clock{display:inline-flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;background:var(--c-sky-50);color:var(--c-blue)}
+.wsim-clock strong{font-family:'Nunito',sans-serif!important;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--c-navy)}
+.wsim-clock.is-urgent{background:#fdecec;color:#c62828}.wsim-clock.is-urgent strong{color:#c62828}
+.wsim-progress{height:5px;border-radius:999px;background:var(--c-line);overflow:hidden;margin:12px 0 18px}
+.wsim-progress span{display:block;height:100%;background:var(--c-blue);transition:width .3s linear}
+.wsim-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+.wsim-subject h2{margin:6px 0 10px;font-size:22px}
+.wsim-prompt{font-size:16px;line-height:1.6;color:var(--c-navy);font-weight:600}
+.wsim-doc{margin:12px 0;padding:12px 16px;border-left:4px solid var(--c-sky);background:var(--c-sky-50);border-radius:0 12px 12px 0}
+.wsim-doc b{display:block;font-size:13px;color:var(--c-blue);margin-bottom:4px}
+.wsim-doc p{margin:0;font-size:15px;line-height:1.55}
+.wsim-limit{display:inline-block;margin:6px 0 10px;padding:5px 12px;border-radius:999px;background:var(--c-band);color:var(--c-blue);font-weight:800;font-size:13px}
+.wsim-editor{display:grid;gap:12px}
+.wsim-accents{display:flex;flex-wrap:wrap;gap:6px}
+.wsim-accents button{min-width:34px;height:34px;border-radius:9px;border:1px solid var(--c-line);background:#fff;color:var(--c-navy);font-size:16px;font-weight:700;cursor:pointer}
+.wsim-accents button:hover{border-color:var(--c-blue);color:var(--c-blue)}
+.wsim-editor textarea{width:100%;min-height:340px;resize:vertical;padding:16px 18px;border-radius:14px;border:1.5px solid var(--c-line);background:#fff;font-size:17px;line-height:1.7;color:#1b2533}
+.wsim-editor textarea:focus{outline:none;border-color:var(--c-blue);box-shadow:0 0 0 4px #0055a41a}
+.wsim-count{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;padding:10px 14px;border-radius:12px;background:#f2f4f7;color:var(--c-text);font-weight:700;font-size:14px}
+.wsim-count strong{font-family:'Nunito',sans-serif!important;font-size:24px;font-weight:900;color:var(--c-navy)}
+.wsim-count span{margin-left:auto}
+.wsim-count.is-ok{background:#e8f6ee;color:#1d7a46}.wsim-count.is-ok strong{color:#1d7a46}
+.wsim-count.is-short{background:#fff4e5;color:#8a4b00}
+.wsim-count.is-long{background:#fdecec;color:#c62828}.wsim-count.is-long strong{color:#c62828}
+.wsim-review{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-bottom:22px;align-items:start}
+.wsim-review h2{margin:6px 0 8px;font-size:20px}.wsim-review h3{margin:18px 0 8px;font-size:16px}
+.wsim-own{margin-top:12px;padding:14px 16px;border-radius:12px;background:#fafbfd;border:1px solid var(--c-line);white-space:pre-wrap;line-height:1.65;font-size:15px}
+@media (max-width:900px){.wsim-grid,.wsim-review{grid-template-columns:1fr}.wsim-editor textarea{min-height:260px}.sim-topbar{flex-wrap:wrap;gap:10px}.writing-sim-btn{margin:10px 0 0}}
+@media (max-width:520px){.sim-switch{display:flex}.sim-switch button{flex:1;justify-content:center;padding:10px 8px;font-size:14px}.wsim-tabs button{padding:6px 10px}}
