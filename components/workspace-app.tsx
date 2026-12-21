@@ -1,5 +1,6 @@
 "use client";
 import { ExamSimulator } from "./exam-simulator";
+import { WritingSimulator, type WritingSubject } from "./writing-simulator";
 
 import { apiFetch, refreshAccessToken, revokeRefreshSession } from "../lib/api";
 import { speakFrench } from "../lib/speech";
@@ -1333,6 +1334,7 @@ const frenchUi: Record<string, string> = {
   "Enter practice room": "Accéder à la salle d'entraînement",
   "Explore vocabulary": "Découvrir le vocabulaire",
   "Start writing": "Commencer à écrire",
+  "Writing exam simulator": "Simulateur d'examen écrit",
   "Your writing stays yours.": "Vos textes restent les vôtres.",
   "This starter includes a practice editor and word counter. Automated correction can be connected later when a trusted provider is configured.":
     "Cette formule inclut un éditeur d'entraînement et un compteur de mots. Une correction automatique pourra être ajoutée ultérieurement.",
@@ -1532,109 +1534,150 @@ type TaskTwoGrammarGuideRow = {
   example: string;
   purpose: string;
 };
+/*
+ * Grammar notes were copied from 3-column PDF tables (Structure | Example |
+ * Purpose). Each table row starts on the line where its purpose begins with
+ * "To …". Following lines hold the wrapped pieces of the three columns:
+ * a structure piece at the start, French example text in the middle and
+ * English purpose words at the end.
+ */
+const grammarStructureContinuation =
+  /^(?:\S+\s+)?\+\s*\S+(?:\s+(?:composé|passé|context|question|noun|nom|infinitive|infinitif))?(?=\s|$)|^(?:infinitive|infinitif|présent|present|subjonctif|imparfait|question|noun|nom|adjective|adjectif|verb|indicative|participe passé|passé composé|est\.\.\.|a-t-il\s*\?|s['’]il (?:te|vous) plaît\s*\?|vous plaît\s*\?|te plaît\s*\?|plaît\s*\?)(?=\s|$)/i;
+const grammarPurposeWords = new Set(
+  (
+    "to a an the of for about or and with without in on what do how where best most popular main nearest " +
+    "add ask express introduce form offer signal move open refer request make focus mean means talk report " +
+    "simple background before asking politely polite details detail information general specific indirect direct " +
+    "yes/no question questions naturally natural last-minute obligation permission permission/possibility possibility " +
+    "possible whether something exists exist quantity number duration frequency option options choice comparison " +
+    "choice/comparison experience someone's someone favourite things habits advice difficulty condition real " +
+    "hypothetical situation prior action collective unexpected follow-up based context personal friend colleague " +
+    "person other third help plan time need needs entitlements/rights criterion requirement purpose reason/context " +
+    "reason cause suggestion events event future past well-structured scope/range conversation next theme further " +
+    "final section clean extra words price nearest/best range is are be it its this that which when will can could " +
+    "would should been was were has have had not no more less than very also politely, goal placed verb object " +
+    "plural feminine masculine agrees agreement used after correct structure fixed expression meaning take place " +
+    "responsibility consider wants another between activities preference planned available necessary someone " +
+    "rather invitations sent who received earlier willingness completed whether completed. inversion clause second " +
+    "est‑ce‑que"
+  ).split(/\s+/),
+);
+
 function parseTaskTwoGrammarGuide(text: string): TaskTwoGrammarGuideRow[] {
   const separatedRows = parseSeparatedGrammar(text);
   if (separatedRows) return separatedRows;
-  const header = /(?:^|\n)\s*Structure\s+Example\s+Purpose\s*(?:\r?\n)/i.exec(text);
+  const header =
+    /(?:^|\n)\s*Structure\s+Example\s+(?:from the topic\s+)?Purpose\s*(?:\r?\n)/i.exec(text);
   if (!header) return [];
-  const tableStart = header.index + header[0].length;
-  const table = text.slice(tableStart).split(/\n\s*Exam criterion\b/i, 1)[0];
-  const physicalLines = table
+  const table = text
+    .slice(header.index + header[0].length)
+    .split(/\n\s*(?:Exam criteri(?:on|a)\b|Page\s+\d+\s*[—–-]|Important\s+[A-ZÀ-ÿ])/i, 1)[0];
+  const lines = table
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const logicalRows: string[][] = [];
-  let currentRow: string[] = [];
-  for (const line of physicalLines) {
-    if (/^Exam criterion\b/i.test(line)) break;
-    const beginsNewRow = /^[A-ZÀ-ÖØ-Þ]/.test(line) && currentRow.length > 0;
-    if (beginsNewRow) {
-      logicalRows.push(currentRow);
-      currentRow = [];
-    }
-    currentRow.push(line);
+
+  // Group physical lines into table rows: a row starts where "To …" starts.
+  const rows: string[][] = [];
+  for (const line of lines) {
+    if (/\bTo [a-z]/.test(line)) rows.push([line]);
+    else rows.at(-1)?.push(line);
   }
-  if (currentRow.length) logicalRows.push(currentRow);
 
-  const exampleStarts = [
-    /Est-ce que/gi,
-    /Pourriez-vous/gi,
-    /Peux-tu/gi,
-    /Puis-je/gi,
-    /Dois-je/gi,
-    /Dans quel(?:le)?/gi,
-    /Qu'est-ce que/gi,
-    /Y a-t-il/gi,
-    /Il y a/gi,
-    /À quoi/gi,
-    /Combien(?: de)?/gi,
-    /Quel(?:le|s)?/gi,
-    /Où/gi,
-    /Quand/gi,
-    /Comment/gi,
-    /Pourquoi/gi,
-    /Je\b/gi,
-    /J['’]/gi,
-    /Tu\b/gi,
-    /Vous\b/gi,
-    /Nous\b/gi,
-    /On\b/gi,
-    /Il\b/gi,
-    /Elle\b/gi,
-  ];
+  const tidy = (parts: string[]) =>
+    parts
+      .join(" ")
+      .replace(/\s+([?!.,])/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
 
-  const purposeContinuation =
-    /\b(?:background|asking|politely|details|information|or|quantity|question|obligation|permission|direct|simple|natural|context|personal|comparison|choice|whether|number|past|experience|specific|without|friendly|formal|indirect|existence|polite)\b/i;
-  const structureContinuation =
-    /^(\+\s*question|\+\s*infinitive|infinitive|présent|present|est\.\.\.|a-t-il\s*\?|\(inversion\))\s*/i;
-
-  return logicalRows.flatMap((lines) => {
-    const firstLine = lines[0];
-    const purposeMatch = /\bTo\s+(?=[A-Za-z])/i.exec(firstLine);
-    if (!purposeMatch || purposeMatch.index <= 0) return [];
-    const firstLineColumns = firstLine.slice(0, purposeMatch.index).trim();
-    const repeatedStructureStart = exampleStarts
-      .map((pattern) => {
-        const matches = [...firstLineColumns.matchAll(new RegExp(pattern.source, "g"))];
-        return matches.length > 1 && matches[0].index === 0
-          ? matches.at(-1)?.index ?? -1
-          : -1;
-      })
-      .find((index) => index > 0);
-    const firstExampleStart = exampleStarts
-      .flatMap((pattern) => [...firstLineColumns.matchAll(new RegExp(pattern.source, "g"))])
-      .map((match) => match.index ?? -1)
-      .filter((index) => index > 0)
-      .sort((left, right) => left - right)[0];
-    const exampleStart = repeatedStructureStart ?? firstExampleStart;
-    if (exampleStart === undefined || exampleStart < 0) return [];
-
-    const structureParts = [firstLineColumns.slice(0, exampleStart).trim()];
-    const exampleParts = [firstLineColumns.slice(exampleStart).trim()];
-    const purposeParts = [firstLine.slice(purposeMatch.index).trim()];
-    for (const continuation of lines.slice(1)) {
-      const structureMatch = structureContinuation.exec(continuation);
-      const structurePart = structureMatch?.[1]?.trim();
-      if (structurePart) structureParts.push(structurePart);
-      const remaining = structureMatch
-        ? continuation.slice(structureMatch[0].length).trim()
-        : continuation;
-      const purposeTail = purposeContinuation.exec(remaining);
-      if (purposeTail && purposeTail.index > 0) {
-        exampleParts.push(remaining.slice(0, purposeTail.index).trim());
-        purposeParts.push(remaining.slice(purposeTail.index).trim());
-      } else if (purposeTail && structurePart) {
-        purposeParts.push(remaining.slice(purposeTail.index).trim());
-      } else {
-        exampleParts.push(remaining.trim());
+  return rows.flatMap((row) => {
+    const first = row[0];
+    const purposeStart = /\bTo [a-z]/.exec(first)!.index;
+    const left = first.slice(0, purposeStart).trim();
+    const words = left.split(/\s+/).filter(Boolean);
+    // The French example starts at the first capitalised word after the structure
+    // (not right after a "/", as in "Dans quel / Quel est…").
+    let exampleStart = -1;
+    for (let index = 1; index < words.length; index += 1) {
+      const previous = words[index - 1];
+      if (/^[A-ZÀ-ÖØ-Þ«"“]/.test(words[index]) && !previous.endsWith("/")) {
+        exampleStart = index;
+        break;
       }
     }
-    const structure = structureParts.filter(Boolean).join(" ").replace(/[+–-]+$/, "").trim();
-    const example = exampleParts.filter(Boolean).join(" ").replace(/\s+([?!.,])/g, "$1").trim();
-    const purpose = purposeParts.filter(Boolean).join(" ").replace(/\s+([?!.,])/g, "$1").trim();
-    return structure && example && purpose
-      ? [{ structure, example, purpose }]
-      : [];
+    const structure = [exampleStart < 0 ? left : words.slice(0, exampleStart).join(" ")];
+    const example = [exampleStart < 0 ? "" : words.slice(exampleStart).join(" ")];
+    const purpose = [first.slice(purposeStart).trim()];
+
+    for (const raw of row.slice(1)) {
+      const line = raw.replace(/without est-ce que/gi, "without est‑ce‑que");
+      const parts = line.split(/\s+/);
+      // A line made only of English words is the end of the purpose.
+      if (
+        parts.every((part) =>
+          grammarPurposeWords.has(part.toLowerCase().replace(/[.,;:]$/, "")),
+        )
+      ) {
+        purpose.push(line.replace(/est‑ce‑que/g, "est-ce que"));
+        continue;
+      }
+      // 1. Structure piece at the start of the line.
+      let structureEnd = 0;
+      if (parts[0].startsWith("(")) {
+        const close = parts.findIndex((part) => part.endsWith(")"));
+        structureEnd = close < 0 ? 1 : close + 1;
+      } else if (parts[0].endsWith(")") && !parts[0].includes("(")) {
+        structureEnd = 1;
+      } else {
+        const match = grammarStructureContinuation.exec(line);
+        if (match) structureEnd = match[0].split(/\s+/).length;
+        else if (/^[a-zà-ÿ'’]/.test(parts[0])) {
+          const dots = parts.slice(0, 4).findIndex((part) => /(\.\.\.|…),?$/.test(part));
+          if (dots >= 0) {
+            structureEnd = dots + 1;
+            // "m'indiquer..., s'il vous" (+ "plaît ?" when it fits on the line)
+            if (/^s['’]il$/i.test(parts[structureEnd] ?? "") && /^(vous|te)$/i.test(parts[structureEnd + 1] ?? "")) {
+              structureEnd += 2;
+              if (/^plaît$/i.test(parts[structureEnd] ?? "")) structureEnd += parts[structureEnd + 1] === "?" ? 2 : 1;
+            }
+          }
+        }
+      }
+      // 2. English purpose words at the end of the line.
+      let purposeStartIndex = parts.length;
+      while (
+        purposeStartIndex > structureEnd &&
+        grammarPurposeWords.has(
+          parts[purposeStartIndex - 1].toLowerCase().replace(/[.,;:]$/, ""),
+        )
+      ) {
+        purposeStartIndex -= 1;
+      }
+      // A lone "a" / "or" at the end is more likely French ("il y a").
+      if (
+        parts.length - purposeStartIndex === 1 &&
+        /^(a|or|de|en)$/i.test(parts[purposeStartIndex])
+      ) {
+        purposeStartIndex = parts.length;
+      }
+      const structurePart = parts.slice(0, structureEnd).join(" ");
+      const examplePart = parts.slice(structureEnd, purposeStartIndex).join(" ");
+      const purposePart = parts
+        .slice(purposeStartIndex)
+        .join(" ")
+        .replace(/est‑ce‑que/g, "est-ce que");
+      if (structurePart) structure.push(structurePart);
+      if (examplePart) example.push(examplePart);
+      if (purposePart) purpose.push(purposePart);
+    }
+
+    const result = {
+      structure: tidy(structure).replace(/[+–-]+$/, "").trim(),
+      example: tidy(example),
+      purpose: tidy(purpose),
+    };
+    return result.structure && result.purpose ? [result] : [];
   });
 }
 /**
@@ -1809,6 +1852,7 @@ export default function WorkspaceApp() {
   const [courseStructure, setCourseStructure] =
     useState<CourseStructure | null>(null);
   const [library, setLibrary] = useState<LearnerLibrary | null>(null);
+  const [practiceSkill, setPracticeSkill] = useState<"oral" | "ecrit">("oral");
   const [speakingContent, setSpeakingContent] =
     useState<SpeakingContent | null>(null);
   const [contentLoading, setContentLoading] = useState(true);
@@ -2261,6 +2305,26 @@ export default function WorkspaceApp() {
       (task) => task.type === selectedSpeakingTaskType,
     ) ?? oralExpressionTasks[1];
   const writingTasks = tasks.filter((task) => task.skill === "WRITING");
+  const writingSubjects = useMemo<WritingSubject[]>(
+    () =>
+      (library?.topics ?? []).flatMap((topic) => {
+        if (topic.theme.task?.module.skill !== "WRITING") return [];
+        const match = /([123])/.exec(topic.theme.task.type);
+        const prompt = [topic.situation, topic.question].filter(Boolean).join("\n\n");
+        if (!match || !prompt) return [];
+        return [
+          {
+            id: `admin-${topic.id}`,
+            task: `t${match[1]}` as WritingSubject["task"],
+            title: topic.title,
+            prompt,
+            model: topic.modelAnswer,
+            source: "admin" as const,
+          },
+        ];
+      }),
+    [library],
+  );
   const activeTopicRecord =
     topics.find((topic) => topic.id === activeTopicId) ?? null;
   const isTaskOnePractice = activeTopicRecord?.theme.task?.type === "TASK1";
@@ -4819,6 +4883,19 @@ export default function WorkspaceApp() {
                       >
                         Start writing <ArrowRight size={16} />
                       </button>
+                      <button
+                        className="primary-btn writing-sim-btn"
+                        type="button"
+                        onClick={() => {
+                          setSimulatorPreset(null);
+                          setActiveTopic("");
+                          setActiveTopicId("");
+                          setPracticeSkill("ecrit");
+                          go("practice");
+                        }}
+                      >
+                        <Clock3 size={16} /> Writing exam simulator
+                      </button>
                     </div>
                     <div className="writing-art">
                       <div className="paper-sheet">
@@ -5122,14 +5199,50 @@ export default function WorkspaceApp() {
                     </div>
                   </section>
                 ) : !activeTopic ? (
-                  <ExamSimulator
-                    content={speakingContent}
-                    loading={contentLoading}
-                    signedIn={Boolean(sessionEmail)}
-                    onSignIn={openSignIn}
-                    preset={simulatorPreset}
-                    onPresetUsed={() => setSimulatorPreset(null)}
-                  />
+                  <>
+                    <div className="sim-switch" role="tablist" aria-label="Simulateur">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={practiceSkill === "oral" || Boolean(simulatorPreset)}
+                        className={practiceSkill === "oral" || simulatorPreset ? "is-active" : ""}
+                        onClick={() => setPracticeSkill("oral")}
+                      >
+                        <MessageCircle size={16} /> Expression orale
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={practiceSkill === "ecrit" && !simulatorPreset}
+                        className={practiceSkill === "ecrit" && !simulatorPreset ? "is-active" : ""}
+                        onClick={() => {
+                          setSimulatorPreset(null);
+                          setPracticeSkill("ecrit");
+                        }}
+                      >
+                        <FileText size={16} /> Expression écrite
+                      </button>
+                    </div>
+                    {practiceSkill === "ecrit" && !simulatorPreset ? (
+                      <WritingSimulator
+                        adminSubjects={writingSubjects}
+                        signedIn={Boolean(sessionEmail)}
+                        onSignIn={openSignIn}
+                      />
+                    ) : (
+                      <ExamSimulator
+                        content={speakingContent}
+                        loading={contentLoading}
+                        signedIn={Boolean(sessionEmail)}
+                        onSignIn={openSignIn}
+                        preset={simulatorPreset}
+                        onPresetUsed={() => {
+                          setSimulatorPreset(null);
+                          setPracticeSkill("oral");
+                        }}
+                      />
+                    )}
+                  </>
                 ) : (
                   <>
                     <button
