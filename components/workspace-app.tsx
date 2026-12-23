@@ -1808,6 +1808,46 @@ function topicVocabularyFromText(topic: LearnerTopic) {
 
   return entries;
 }
+const COPYRIGHT_YEAR = new Date().getFullYear();
+
+const legalText = {
+  en: {
+    rights: "All rights reserved.",
+    warningLabel: "Copyright warning:",
+    warning:
+      "All content on this website, including topics, model answers, grammar notes, vocabulary, audio and design, is the property of Chez Harneet and is protected by copyright law. Copying, reproducing, sharing, selling or redistributing it, in whole or in part, without written permission is strictly prohibited.",
+    disclaimer:
+      "TCF and TCF Canada are trademarks of France Éducation international. Chez Harneet is an independent preparation service and is not affiliated with or endorsed by France Éducation international.",
+    toastTitle: "This content is protected by copyright.",
+    toast: "You may use it for your own study only. Sharing, selling or republishing it is not allowed.",
+  },
+  fr: {
+    rights: "Tous droits réservés.",
+    warningLabel: "Avertissement :",
+    warning:
+      "Tout le contenu de ce site, y compris les sujets, les modèles de réponses, les notes de grammaire, le vocabulaire, l'audio et le design, est la propriété de Chez Harneet et est protégé par le droit d'auteur. Toute copie, reproduction, diffusion, vente ou redistribution, totale ou partielle, sans autorisation écrite est strictement interdite.",
+    disclaimer:
+      "TCF et TCF Canada sont des marques de France Éducation international. Chez Harneet est un service de préparation indépendant, sans lien avec France Éducation international et non approuvé par cet organisme.",
+    toastTitle: "Ce contenu est protégé par le droit d'auteur.",
+    toast: "Vous pouvez l'utiliser pour vos études personnelles uniquement. Le partager, le vendre ou le republier est interdit.",
+  },
+};
+
+function LegalNotice({ language }: { language: UiLanguage }) {
+  const t = legalText[language === "fr" ? "fr" : "en"];
+  return (
+    <div className="legal-notice">
+      <p className="legal-copyright">
+        © {COPYRIGHT_YEAR} Chez Harneet · Harneet Kaur. {t.rights}
+      </p>
+      <p className="legal-warning">
+        <b>{t.warningLabel}</b> {t.warning}
+      </p>
+      <p className="legal-disclaimer">{t.disclaimer}</p>
+    </div>
+  );
+}
+
 export default function WorkspaceApp() {
   const pathname = usePathname();
   const router = useRouter();
@@ -1920,6 +1960,29 @@ export default function WorkspaceApp() {
   }, [showProfile]);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
+  const [copyWarning, setCopyWarning] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const onCopy = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      const selected = window.getSelection()?.toString() ?? "";
+      if (selected.trim().length < 120) return;
+      event.clipboardData?.setData(
+        "text/plain",
+        `${selected}\n\n© Chez Harneet (chezharneet.com). All rights reserved. Do not share or redistribute without permission.`,
+      );
+      event.preventDefault();
+      setCopyWarning(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setCopyWarning(false), 6000);
+    };
+    document.addEventListener("copy", onCopy);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      window.clearTimeout(timer);
+    };
+  }, []);
   const [email, setEmail] = useState("");
   const [authCode, setAuthCode] = useState("");
   const [authPurpose, setAuthPurpose] = useState<"LOGIN" | "SIGNUP">("LOGIN");
@@ -3336,6 +3399,7 @@ export default function WorkspaceApp() {
                 <button onClick={() => setShowLogin(true)}>
                   Sign in <ArrowRight size={14} />
                 </button>
+                <LegalNotice language={language} />
               </footer>
             </>
           ) : (
@@ -5871,9 +5935,10 @@ export default function WorkspaceApp() {
                   <span>Made for your next French milestone.</span>
                 </div>
                 <span>
-                  © 2026 Chez Harneet. All rights reserved. · Independent French
-                  preparation · Not an official examination provider
+                  Independent French preparation · Not an official examination
+                  provider
                 </span>
+                <LegalNotice language={language} />
               </footer>
             </>
           )}
@@ -5926,6 +5991,22 @@ export default function WorkspaceApp() {
               <ShieldCheck size={13} /> No payment is collected in this preview.
             </small>
           </section>
+        </div>
+      )}
+      {copyWarning && (
+        <div className="copy-warning" role="status">
+          <LockKeyhole size={18} />
+          <div>
+            <b>{legalText[language === "fr" ? "fr" : "en"].toastTitle}</b>
+            <p>{legalText[language === "fr" ? "fr" : "en"].toast}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setCopyWarning(false)}
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
       {showLogin && (
