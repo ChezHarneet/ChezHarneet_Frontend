@@ -1813,6 +1813,21 @@ function topicVocabularyFromText(topic: LearnerTopic) {
 
   return entries;
 }
+/*
+ * Faint tiled watermark over the learning pages. Signed-in learners see their
+ * own email, so a screenshot or photo of the content shows who took it.
+ */
+function ContentWatermark({ label }: { label: string }) {
+  const background = useMemo(() => {
+    const escape = (value: string) =>
+      value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const text = escape(label);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="260"><g transform="rotate(-24 230 130)" font-family="Arial, sans-serif" font-size="15" font-weight="600" fill="#0b2a4a"><text x="20" y="110">${text}</text><text x="250" y="230">${text}</text></g></svg>`;
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+  }, [label]);
+  return <div className="content-watermark" aria-hidden="true" style={{ backgroundImage: background }} />;
+}
+
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
 const legalText = {
@@ -2992,6 +3007,11 @@ export default function WorkspaceApp() {
         </aside>
       )}
       <main className="main-area">
+        {protectContent && page !== "landing" && (
+          <ContentWatermark
+            label={`${sessionEmail || "chezharneet.com"} · Chez Harneet · ${new Date().toISOString().slice(0, 10)}`}
+          />
+        )}
         {page === "landing" ? (
           <header className="landing-nav">
             <button className="landing-brand" onClick={() => go("landing")}>
