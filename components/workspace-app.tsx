@@ -1333,6 +1333,11 @@ const frenchUi: Record<string, string> = {
   "Practice makes progress": "La pratique fait progresser",
   "Enter practice room": "Accéder à la salle d'entraînement",
   "Explore vocabulary": "Découvrir le vocabulaire",
+  "MEMBERS ONLY": "RÉSERVÉ AUX MEMBRES",
+  "Sign in to open the vocabulary library.": "Connectez-vous pour ouvrir la bibliothèque de vocabulaire.",
+  "Create a free account or sign in to see every word, its meaning and example sentences.": "Créez un compte gratuit ou connectez-vous pour voir chaque mot, son sens et des exemples.",
+  "Sign in to open the grammar guide.": "Connectez-vous pour ouvrir le guide de grammaire.",
+  "Create a free account or sign in to see every grammar structure with examples from the exam topics.": "Créez un compte gratuit ou connectez-vous pour voir chaque structure de grammaire avec des exemples tirés des sujets.",
   "Start writing": "Commencer à écrire",
   "Writing exam simulator": "Simulateur d'examen écrit",
   "Your writing stays yours.": "Vos textes restent les vôtres.",
@@ -2014,6 +2019,7 @@ export default function WorkspaceApp() {
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
   const [sessionEmail, setSessionEmail] = useState("");
+  const [authResolved, setAuthResolved] = useState(false);
   const [sessionName, setSessionName] = useState("");
   const [sessionRole, setSessionRole] = useState("USER");
   const [profileFirstName, setProfileFirstName] = useState("");
@@ -2052,13 +2058,25 @@ export default function WorkspaceApp() {
     setProfilePhone(window.sessionStorage.getItem("learner-phone") ?? "");
     let cancelled = false;
     void (async () => {
-      const accessToken =
-        window.sessionStorage.getItem("learner-access-token") ??
-        (await refreshAccessToken());
-      if (!accessToken || cancelled) return;
+      let accessToken: string | null = null;
+      try {
+        accessToken =
+          window.sessionStorage.getItem("learner-access-token") ??
+          (await refreshAccessToken());
+      } catch {
+        accessToken = null;
+      }
+      if (!accessToken || cancelled) {
+        if (!cancelled) setAuthResolved(true);
+        return;
+      }
       const response = await apiFetch("/auth/me", {
         headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      }).catch(() => null);
+      if (!response) {
+        if (!cancelled) setAuthResolved(true);
+        return;
+      }
       if (!response.ok) {
         if (response.status === 401) {
           [
@@ -2076,6 +2094,7 @@ export default function WorkspaceApp() {
           setSessionName("");
           setSessionRole("USER");
         }
+        if (!cancelled) setAuthResolved(true);
         return;
       }
       const profile = await response.json();
@@ -2103,6 +2122,7 @@ export default function WorkspaceApp() {
       setProfileFirstName(profile.firstName ?? "");
       setProfileLastName(profile.lastName ?? "");
       setProfilePhone(profile.phone ?? "");
+      setAuthResolved(true);
     })().catch((cause) => {
       if (!cancelled) {
         setAuthError(
@@ -2121,16 +2141,25 @@ export default function WorkspaceApp() {
     window.localStorage.setItem("chez-harneet-language", language);
   }, [language]);
   useEffect(() => {
+    if (!authResolved) return;
     let cancelled = false;
     const loadContent = async () => {
       setContentLoading(true);
       setContentError("");
       try {
+        // Signed-in learners send their token so the API returns full content;
+        // visitors receive titles and questions plus the free preview topics.
+        const token = sessionEmail
+          ? window.sessionStorage.getItem("learner-access-token")
+          : null;
+        const init: RequestInit = token
+          ? { headers: { Authorization: `Bearer ${token}` } }
+          : {};
         const [structureResponse, libraryResponse, speakingResponse] =
           await Promise.all([
-            apiFetch(`/courses/french-exam/structure`),
-            apiFetch(`/courses/french-exam/library`),
-            apiFetch(`/courses/french-exam/speaking`),
+            apiFetch(`/courses/french-exam/structure`, init),
+            apiFetch(`/courses/french-exam/library`, init),
+            apiFetch(`/courses/french-exam/speaking`, init),
           ]);
         const [structurePayload, libraryPayload, speakingPayload] =
           await Promise.all([
@@ -2170,7 +2199,7 @@ export default function WorkspaceApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authResolved, sessionEmail]);
   useEffect(() => {
     const token = window.sessionStorage.getItem("learner-access-token");
     if (!token) {
@@ -2442,9 +2471,10 @@ export default function WorkspaceApp() {
     (activeTopicGrammarFallback ? 1 : 0);
   const practiceTopicLocked = Boolean(
     !sessionEmail &&
-    activeTopicRecord?.theme.task?.module.skill === "SPEAKING" &&
+    activeTopicRecord &&
     !previewSpeakingTopicIds.has(activeTopicRecord.id),
   );
+  const guestContentLocked = authResolved && !sessionEmail;
   const completedTopicIds = new Set([
     ...progressRecords
       .filter((record) => record.completed)
@@ -5063,7 +5093,22 @@ export default function WorkspaceApp() {
                   </div>
                 </>
               )}
-              {page === "vocabulary" && (
+              {page === "vocabulary" && guestContentLocked && (
+                <section className="guest-dashboard">
+                  <div className="guest-dashboard-icon">
+                    <LockKeyhole size={24} />
+                  </div>
+                  <span className="landing-section-kicker">MEMBERS ONLY</span>
+                  <h1>Sign in to open the vocabulary library.</h1>
+                  <p>Create a free account or sign in to see every word, its meaning and example sentences.</p>
+                  <div className="guest-dashboard-actions">
+                    <button className="primary-btn" type="button" onClick={openSignIn}>
+                      Sign in <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </section>
+              )}
+              {page === "vocabulary" && !guestContentLocked && (
                 <>
                   <div className="page-intro">
                     <div className="eyebrow">BUILD YOUR FRENCH TOOLKIT</div>
@@ -5132,7 +5177,22 @@ export default function WorkspaceApp() {
                   </div>
                 </>
               )}
-              {page === "grammar" && (
+              {page === "grammar" && guestContentLocked && (
+                <section className="guest-dashboard">
+                  <div className="guest-dashboard-icon">
+                    <LockKeyhole size={24} />
+                  </div>
+                  <span className="landing-section-kicker">MEMBERS ONLY</span>
+                  <h1>Sign in to open the grammar guide.</h1>
+                  <p>Create a free account or sign in to see every grammar structure with examples from the exam topics.</p>
+                  <div className="guest-dashboard-actions">
+                    <button className="primary-btn" type="button" onClick={openSignIn}>
+                      Sign in <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </section>
+              )}
+              {page === "grammar" && !guestContentLocked && (
                 <>
                   <section className="grammar-guide">
                     <header className="grammar-guide-heading">
