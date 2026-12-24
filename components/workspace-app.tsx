@@ -1819,7 +1819,7 @@ const legalText = {
     disclaimer:
       "TCF and TCF Canada are trademarks of France Éducation international. Chez Harneet is an independent preparation service and is not affiliated with or endorsed by France Éducation international.",
     toastTitle: "This content is protected by copyright.",
-    toast: "You may use it for your own study only. Sharing, selling or republishing it is not allowed.",
+    toast: "Copying, printing and saving are disabled. Sharing, selling or republishing this content is prohibited.",
   },
   fr: {
     rights: "Tous droits réservés.",
@@ -1829,7 +1829,7 @@ const legalText = {
     disclaimer:
       "TCF et TCF Canada sont des marques de France Éducation international. Chez Harneet est un service de préparation indépendant, sans lien avec France Éducation international et non approuvé par cet organisme.",
     toastTitle: "Ce contenu est protégé par le droit d'auteur.",
-    toast: "Vous pouvez l'utiliser pour vos études personnelles uniquement. Le partager, le vendre ou le republier est interdit.",
+    toast: "La copie, l'impression et l'enregistrement sont désactivés. Partager, vendre ou republier ce contenu est interdit.",
   },
 };
 
@@ -1961,28 +1961,50 @@ export default function WorkspaceApp() {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [copyWarning, setCopyWarning] = useState(false);
+  const protectContent = !pathname.startsWith("/admin");
   useEffect(() => {
+    if (!protectContent) return;
+    document.body.classList.add("protect-content");
     let timer = 0;
-    const onCopy = (event: ClipboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable='true']")) return;
-      const selected = window.getSelection()?.toString() ?? "";
-      if (selected.trim().length < 120) return;
-      event.clipboardData?.setData(
-        "text/plain",
-        `${selected}\n\n© Chez Harneet (chezharneet.com). All rights reserved. Do not share or redistribute without permission.`,
-      );
-      event.preventDefault();
+    const editable = (node: EventTarget | null) =>
+      node instanceof Element &&
+      Boolean(node.closest("input, textarea, select, [contenteditable='true']"));
+    const warn = () => {
       setCopyWarning(true);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setCopyWarning(false), 6000);
+      timer = window.setTimeout(() => setCopyWarning(false), 5000);
     };
-    document.addEventListener("copy", onCopy);
+    // Students can still copy and paste inside their own writing boxes.
+    const block = (event: Event) => {
+      if (editable(event.target)) return;
+      event.preventDefault();
+      if (event.type === "copy" || event.type === "cut") {
+        (event as ClipboardEvent).clipboardData?.setData(
+          "text/plain",
+          "© Chez Harneet (chezharneet.com). This content is protected by copyright.",
+        );
+        warn();
+      }
+      if (event.type === "contextmenu") warn();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (["s", "p", "u"].includes(key) || (!editable(event.target) && ["c", "x", "a"].includes(key))) {
+        event.preventDefault();
+        warn();
+      }
+    };
+    const events = ["copy", "cut", "contextmenu", "selectstart", "dragstart"];
+    events.forEach((name) => document.addEventListener(name, block));
+    document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("copy", onCopy);
+      document.body.classList.remove("protect-content");
+      events.forEach((name) => document.removeEventListener(name, block));
+      document.removeEventListener("keydown", onKey);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [protectContent]);
   const [email, setEmail] = useState("");
   const [authCode, setAuthCode] = useState("");
   const [authPurpose, setAuthPurpose] = useState<"LOGIN" | "SIGNUP">("LOGIN");
