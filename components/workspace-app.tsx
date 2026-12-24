@@ -1822,7 +1822,7 @@ function ContentWatermark({ label }: { label: string }) {
     const escape = (value: string) =>
       value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const text = escape(label);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="260"><g transform="rotate(-24 230 130)" font-family="Arial, sans-serif" font-size="15" font-weight="600" fill="#0b2a4a"><text x="20" y="110">${text}</text><text x="250" y="230">${text}</text></g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="380"><text x="320" y="190" text-anchor="middle" transform="rotate(-20 320 190)" font-family="Arial, sans-serif" font-size="14" fill="#0b2a4a">${text}</text></svg>`;
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }, [label]);
   return <div className="content-watermark" aria-hidden="true" style={{ backgroundImage: background }} />;
@@ -3009,7 +3009,7 @@ export default function WorkspaceApp() {
       <main className="main-area">
         {protectContent && page !== "landing" && (
           <ContentWatermark
-            label={`${sessionEmail || "chezharneet.com"} · Chez Harneet · ${new Date().toISOString().slice(0, 10)}`}
+            label={sessionEmail ? `${sessionEmail} · chezharneet.com` : "chezharneet.com"}
           />
         )}
         {page === "landing" ? (
