@@ -28,6 +28,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  useRef,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -2155,65 +2156,90 @@ export default function WorkspaceApp() {
     document.documentElement.lang = language;
     window.localStorage.setItem("chez-harneet-language", language);
   }, [language]);
+  const contentTierRef = useRef("");
+  const contentRequestRef = useRef(0);
   useEffect(() => {
-    if (!authResolved) return;
-    let cancelled = false;
+    // Signed-in learners send their token so the API returns full content;
+    // visitors receive titles and questions plus the free preview topics.
+    const token = window.sessionStorage.getItem("learner-access-token");
+    const tier = token ? "member" : "guest";
+    // The first load starts right away; after sign-in state settles we only
+    // reload when the learner moved between guest and member.
+    if (contentTierRef.current === tier) return;
+    if (contentTierRef.current && !authResolved) return;
+    contentTierRef.current = tier;
+    const requestId = ++contentRequestRef.current;
+    const isStale = () => contentRequestRef.current !== requestId;
+    const cacheName = "chez-content-v1";
+    const keys = ["structure", "library", "speaking"] as const;
+    const cacheUrl = (name: string) => `/__content-cache/${tier}/${name}`;
+    const apply = (payloads: unknown[]) => {
+      setCourseStructure(payloads[0] as CourseStructure);
+      setLibrary(payloads[1] as LearnerLibrary);
+      setSpeakingContent(payloads[2] as SpeakingContent);
+    };
     const loadContent = async () => {
-      setContentLoading(true);
       setContentError("");
+      // 1. Show the last saved copy instantly (repeat visits load in < 1 s).
+      let showedCache = false;
       try {
-        // Signed-in learners send their token so the API returns full content;
-        // visitors receive titles and questions plus the free preview topics.
-        const token = sessionEmail
-          ? window.sessionStorage.getItem("learner-access-token")
-          : null;
+        if ("caches" in window) {
+          const cache = await caches.open(cacheName);
+          const hits = await Promise.all(keys.map((name) => cache.match(cacheUrl(name))));
+          if (hits.every(Boolean)) {
+            const payloads = await Promise.all(hits.map((hit) => hit!.json()));
+            if (!isStale()) {
+              apply(payloads);
+              setContentLoading(false);
+              showedCache = true;
+            }
+          }
+        }
+      } catch {
+        /* no saved copy */
+      }
+      if (!showedCache) setContentLoading(true);
+      // 2. Fetch the latest content in the background and save it.
+      try {
         const init: RequestInit = token
           ? { headers: { Authorization: `Bearer ${token}` } }
           : {};
-        const [structureResponse, libraryResponse, speakingResponse] =
-          await Promise.all([
-            apiFetch(`/courses/french-exam/structure`, init),
-            apiFetch(`/courses/french-exam/library`, init),
-            apiFetch(`/courses/french-exam/speaking`, init),
-          ]);
-        const [structurePayload, libraryPayload, speakingPayload] =
-          await Promise.all([
-            structureResponse.json(),
-            libraryResponse.json(),
-            speakingResponse.json(),
-          ]);
-        if (!structureResponse.ok)
-          throw new Error(
-            structurePayload.message ?? "Could not load the course",
-          );
-        if (!libraryResponse.ok)
-          throw new Error(
-            libraryPayload.message ?? "Could not load course content",
-          );
-        if (!speakingResponse.ok)
-          throw new Error(
-            speakingPayload.message ?? "Could not load speaking content",
-          );
-        if (!cancelled) {
-          setCourseStructure(structurePayload as CourseStructure);
-          setLibrary(libraryPayload as LearnerLibrary);
-          setSpeakingContent(speakingPayload as SpeakingContent);
+        const responses = await Promise.all(
+          keys.map((name) => apiFetch(`/courses/french-exam/${name}`, init)),
+        );
+        const texts = await Promise.all(responses.map((response) => response.text()));
+        const payloads = texts.map((text) => JSON.parse(text) as { message?: string });
+        responses.forEach((response, index) => {
+          if (!response.ok)
+            throw new Error(payloads[index].message ?? "Could not load course content");
+        });
+        if (isStale()) return;
+        apply(payloads);
+        try {
+          if ("caches" in window) {
+            const cache = await caches.open(cacheName);
+            await Promise.all(
+              keys.map((name, index) =>
+                cache.put(
+                  cacheUrl(name),
+                  new Response(texts[index], { headers: { "Content-Type": "application/json" } }),
+                ),
+              ),
+            );
+          }
+        } catch {
+          /* storage full or unavailable */
         }
       } catch (cause) {
-        if (!cancelled)
+        if (!isStale() && !showedCache)
           setContentError(
-            cause instanceof Error
-              ? cause.message
-              : "Could not load course content",
+            cause instanceof Error ? cause.message : "Could not load course content",
           );
       } finally {
-        if (!cancelled) setContentLoading(false);
+        if (!isStale()) setContentLoading(false);
       }
     };
     void loadContent();
-    return () => {
-      cancelled = true;
-    };
   }, [authResolved, sessionEmail]);
   useEffect(() => {
     const token = window.sessionStorage.getItem("learner-access-token");
@@ -2824,6 +2850,12 @@ export default function WorkspaceApp() {
     }
   };
   const signOut = async () => {
+    try {
+      if ("caches" in window) void caches.delete("chez-content-v1");
+    } catch {
+      /* ignore */
+    }
+    contentTierRef.current = "";
     setAuthError("");
     try {
       await revokeRefreshSession();
