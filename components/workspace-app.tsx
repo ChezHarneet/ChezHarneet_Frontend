@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { ExamSimulator } from "./exam-simulator";
 import { WritingSimulator, type WritingSubject } from "./writing-simulator";
 
@@ -38,6 +39,7 @@ import {
   ArrowRight,
   AudioLines,
   BookOpen,
+  BookOpenCheck,
   Bookmark,
   BriefcaseBusiness,
   Check,
@@ -81,11 +83,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+const ReadingSection = dynamic(() => import("./reading-section"));
+
 type Page =
   | "landing"
   | "dashboard"
   | "speaking"
   | "writing"
+  | "reading"
   | "vocabulary"
   | "grammar"
   | "pricing"
@@ -1142,6 +1147,10 @@ const frenchUi: Record<string, string> = {
   Overview: "Vue d'ensemble",
   Speaking: "Expression orale",
   Writing: "Expression écrite",
+  Reading: "Compréhension écrite",
+  "Practise reading": "Entraînez-vous à lire",
+  "Answer exam-style questions and see why each answer is correct.":
+    "Répondez à des questions de type examen et voyez pourquoi chaque réponse est correcte.",
   Vocabulary: "Vocabulaire",
   Grammar: "Grammaire",
   "YOUR WORKSPACE": "VOTRE ESPACE",
@@ -1877,6 +1886,7 @@ export default function WorkspaceApp() {
     "/dashboard": "dashboard",
     "/speaking": "speaking",
     "/writing": "writing",
+    "/reading": "reading",
     "/vocabulary": "vocabulary",
     "/grammar": "grammar",
     "/practice": "practice",
@@ -2591,6 +2601,7 @@ export default function WorkspaceApp() {
     ["dashboard", "Overview", Home],
     ["speaking", "Speaking", MessageCircle],
     ["writing", "Writing", FileText],
+    ["reading", "Reading", BookOpenCheck],
     ["vocabulary", "Vocabulary", BookOpen],
     ["grammar", "Grammar", Sparkles],
   ];
@@ -4000,6 +4011,13 @@ export default function WorkspaceApp() {
                               target: "writing" as Page,
                             },
                             {
+                              title: "Practise reading",
+                              description:
+                                "Answer exam-style questions and see why each answer is correct.",
+                              icon: BookOpenCheck,
+                              target: "reading" as Page,
+                            },
+                            {
                               title: "Grow your vocabulary",
                               description:
                                 "Learn useful French words in context.",
@@ -5144,6 +5162,13 @@ export default function WorkspaceApp() {
                     </div>
                   </div>
                 </>
+              )}
+              {page === "reading" && (
+                <ReadingSection
+                  language={language}
+                  signedIn={Boolean(sessionEmail)}
+                  onSignIn={openSignIn}
+                />
               )}
               {page === "vocabulary" && guestContentLocked && (
                 <section className="guest-dashboard">
