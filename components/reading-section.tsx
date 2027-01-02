@@ -21,9 +21,10 @@ type Tab = "" | "translation" | "vocabulary" | "why";
 type Answers = Record<number, number>;
 type Saved = { practice: Answers; exam: Answers; end: number; finished: boolean };
 
-/* To add a test: create components/reading-test-2.ts and add one line here. */
+/* To add a test: create components/reading-test-3.ts and add one line here. */
 const TESTS: Array<{ id: string; number: number; load: () => Promise<{ default: ReadingQuestion[] }> }> = [
   { id: "ce-1", number: 1, load: () => import("./reading-test-1") },
+  { id: "ce-2", number: 2, load: () => import("./reading-test-2") },
 ];
 
 const FREE_QUESTIONS = 5;
